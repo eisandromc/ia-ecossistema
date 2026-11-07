@@ -144,6 +144,7 @@ const S = {
   mode: 'exec',
   entrada: null,
   foco: null, // elementos usados pela demanda; null mostra a hierarquia inteira
+  verConsultas: false,
   busca: '',
   sujo: false,
   anterior: null,

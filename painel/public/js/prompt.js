@@ -36,6 +36,7 @@ function pedirFabrica(modo) {
 function uiRunning(on) {
   $('#btnRun').disabled = on;
   $('#btnStop').hidden = !on;
+  $('#modoEscolha').disabled = on;
   $('#btnAdd').disabled = on;
 }
 function statusLine(html) {
@@ -45,7 +46,7 @@ let statusTimer = null;
 // Roda em simulação, com a árvore recolhida, para ver o ecossistema se abrir conforme as chamadas avançam.
 async function demonstrar() {
   if (emExecucao()) return toast('Aguarde a execução em andamento terminar.', 'warn');
-  rtab('prompt');
+  rtab('prompt', false);
   const d = byId(S.meta.raiz);
   const lista = d ? (sectionOf(S.files[d.arquivo], /Iniciadores/i).match(/^- .+$/gm) || []).map((l) => l.slice(2)) : [];
   const pedido = lista.find((l) => /semana|unidade/i.test(l)) || lista[0] || 'Mostre como o ecossistema funciona';

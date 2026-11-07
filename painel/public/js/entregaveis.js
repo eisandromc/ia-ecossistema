@@ -109,6 +109,11 @@ function registrarQualidade(r, itens) {
     itens,
   };
 }
+const fmtCurto = (n) => {
+  const dec = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  if (n >= 1e6) return `${dec(n / 1e6)} mi`;
+  return n >= 1e3 ? `${dec(n / 1e3)} mil` : fmtN(n);
+};
 function renderIndicadores() {
   const r = S.run;
   const calls = r ? r.calls : [];
@@ -126,8 +131,8 @@ function renderIndicadores() {
     tile(r ? interacoes(r) : 0, 'interações entre agentes') +
     tile(r ? chamadasDe(r, 'moderator').length : 0, 'revisões') +
     tile(r ? fmtMs(now()) : '—', `tempo decorrido${r ? ` · ${calls.length} de ${r.budget} chamadas` : ''}`) +
-    tile(`${aprox}${fmtN(tin + tout)}`, `tokens · ${fmtN(tin)} entrada, ${fmtN(tout)} saída`) +
-    tile(contexto ? `~${fmtN(contexto)}` : '—', 'contexto · janela não informada') +
+    tile(`${aprox}${fmtCurto(tin + tout)}`, `tokens · ${fmtCurto(tin)} entrada, ${fmtCurto(tout)} saída`) +
+    tile(contexto ? `~${fmtCurto(contexto)}` : '—', 'contexto · janela não informada') +
     tile(q ? `${q.pct}%` : '—', `Controle de Qualidade${q ? ` rodada ${q.rodada}` : ''} · meta ${META_QUALIDADE}%`, barra);
   renderEntregaveis();
 }

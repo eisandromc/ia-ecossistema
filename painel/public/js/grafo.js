@@ -9,6 +9,9 @@ const NW = 212,
   GY = 74;
 const ANIM_LAYOUT_MS = 420;
 const ANIM_ENVELOPE_MS = 1000;
+// A partir daqui o mapa precisa de ajuda para ser lido: consultas somem e a passagem do mouse destaca.
+const GRAFO_GRANDE = 12;
+const ZOOM_LONGE = 0.7;
 
 const childrenOf = (id) => {
   const n = byId(id);
@@ -31,14 +34,12 @@ function refreshTree(origin) {
   S.visible = visibleIds();
   renderTree();
   renderCanvasSub();
-  Lud.aoExplorar();
   return animateLayout(origin);
 }
 function expand(id) {
   if (!childrenOf(id).length || (S.expanded.has(id) && !S.foco)) return Promise.resolve();
   S.foco = null;
   S.expanded.add(id);
-  Lud.conquista('primeiro-passo');
   return refreshTree(id);
 }
 function collapse(id) {
@@ -55,7 +56,6 @@ function expandLevel() {
   const novos = [...S.visible].filter((id) => childrenOf(id).length && !S.expanded.has(id));
   if (!novos.length) return toast('Tudo já está expandido.', 'ok');
   novos.forEach((id) => S.expanded.add(id));
-  Lud.conquista('primeiro-passo');
   refreshTree(rootId());
 }
 function expandAll() {
@@ -65,7 +65,6 @@ function expandAll() {
   S.nodes.forEach((n) => {
     if (!vis.has(n.id)) S.extra.add(n.id);
   });
-  Lud.conquista('primeiro-passo');
   return refreshTree(rootId());
 }
 function collapseAll() {
@@ -189,6 +188,7 @@ const svg = $('#graph'),
   gFx = $('#gFx');
 function applyView() {
   vp.setAttribute('transform', `translate(${S.view.x} ${S.view.y}) scale(${S.view.k})`);
+  svg.classList.toggle('longe', S.view.k < ZOOM_LONGE);
 }
 function edgePath(a, b) {
   const p = S.pos[a],
@@ -224,6 +224,7 @@ function renderEdges() {
     }
   }
   gE.innerHTML = h;
+  gE.classList.toggle('sem-consulta', !S.verConsultas && S.visible.size >= GRAFO_GRANDE);
 }
 function userPoint() {
   const p = S.pos[rootId()];
@@ -254,6 +255,17 @@ function bubbleSvg(b) {
   const x = (NW - w) / 2;
   return `<g class="bub ${b.kind}"><rect x="${x}" y="-40" width="${w}" height="26" rx="13"/><path d="M${NW / 2 - 6} -15 L${NW / 2} -7 L${NW / 2 + 6} -15z"/><text x="${NW / 2}" y="-22.5">${esc(txt)}</text></g>`;
 }
+// De longe, nome grande em duas linhas no lugar do id e do modelo.
+function nomeLongeSvg(nome) {
+  const linhas = ['', ''];
+  let i = 0;
+  for (const p of String(nome).split(/\s+/)) {
+    // Depois de passar para a segunda linha não volta: a ordem das palavras se perderia.
+    if (i === 0 && linhas[0] && `${linhas[0]} ${p}`.length > 14) i = 1;
+    linhas[i] = linhas[i] ? `${linhas[i]} ${p}` : p;
+  }
+  return `<text class="nl" x="62" y="${linhas[1] ? 33 : 46}">${esc(clip(linhas[0], 15))}</text>${linhas[1] ? `<text class="nl" x="62" y="60">${esc(clip(linhas[1], 15))}</text>` : ''}`;
+}
 function nodeSvg(n, entrando) {
   const p = S.pos[n.id] || { x: 0, y: 0 };
   const t = TYPES[n.tipo] || TYPES.subagente;
@@ -266,6 +278,7 @@ function nodeSvg(n, entrando) {
   <rect class="badge" x="10" y="12" width="42" height="42" rx="10"/><text class="ava" x="31" y="40">${t.ava}</text>
   <text class="nm" x="62" y="24">${esc(clip(n.nome, 17))}</text><text class="nid" x="62" y="41">${esc(clip(n.id, 22))}</text>
   <text class="nmod" x="62" y="60">${esc(rotuloNo(n))}</text>
+  ${nomeLongeSvg(n.nome)}
   <g class="st" transform="translate(${NW - 16} 16)"><circle r="6.5"/><path d="M-3 0l2 2 4-4"/></g>${expSvg(n)}${b ? bubbleSvg(b) : ''}</g>`;
 }
 function renderNodes(novos) {
@@ -290,7 +303,7 @@ function renderGraph() {
 function renderCanvasSub() {
   const el = $('#canvasSub');
   if (el)
-    el.textContent = `${S.visible.size} de ${S.nodes.length} recursos à vista${S.visible.size < S.nodes.length ? ' · clique no + para expandir' : ''}`;
+    el.textContent = `${S.visible.size} de ${S.nodes.length} recursos`;
 }
 function renderLegend() {
   const present = TYPE_ORDER.filter((t) => S.nodes.some((n) => n.tipo === t));
@@ -644,3 +657,25 @@ function centerOn(id) {
   S.view.y = r.height / 2 - (p.y + NH / 2) * S.view.k;
   applyView();
 }
+
+/* ---------- destaque das ligações do nó sob o mouse ---------- */
+function realcar(id) {
+  const ligado = !!id && S.visible.size >= GRAFO_GRANDE && !emExecucao();
+  gE.classList.toggle('realce', ligado);
+  gN.classList.toggle('realce', ligado);
+  if (!ligado) return;
+  const vizinhos = new Set([id]);
+  gE.querySelectorAll('[data-e]').forEach((p) => {
+    const [a, b] = p.dataset.e.split('>');
+    const toca = a === id || b === id;
+    p.classList.toggle('on', toca);
+    if (toca) vizinhos.add(a).add(b);
+  });
+  gN.querySelectorAll('.node').forEach((el) => el.classList.toggle('viz', vizinhos.has(el.dataset.id)));
+}
+gN.addEventListener('pointerover', (e) => realcar(e.target.closest('.node')?.dataset.id));
+gN.addEventListener('pointerleave', () => realcar(null));
+$('#optConsultas').addEventListener('change', (e) => {
+  S.verConsultas = e.target.checked;
+  renderEdges();
+});

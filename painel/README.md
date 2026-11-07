@@ -60,11 +60,15 @@ Para usar um único modelo em tudo, ative-o e escolha em **Conexão → Todos os
 ## O que dá para fazer
 
 - **Conversar:** a aba Prompt funciona como um chat, com o histórico em cima e o prompt sempre embaixo. Enter envia e Shift+Enter quebra a linha. Cada mensagem segue a conversa, inclusive para responder a uma pergunta do sistema: o modelo recebe os últimos 3 turnos, resumidos, e **Nova conversa** limpa esse histórico. Os portões dos workflows esperam sua aprovação. Para começar em um recurso específico, use **Executar a partir daqui**, no Inspetor.
-- **Ver a execução:** o grafo parte só da raiz e mostra os elementos que o roteamento e os planos escolherem para aquela demanda. **Expandir tudo** volta a mostrar a hierarquia inteira.
+- **Ver a execução:** o mapa e a Hierarquia partem só da raiz e mostram os elementos que o roteamento e os planos escolherem para aquela demanda. **Exibir → Expandir tudo** volta a mostrar a hierarquia inteira.
+- **Ler um mapa grande:** a partir de 12 recursos à vista, passar o mouse em um nó destaca só as ligações dele, e as consultas a skills e RAG ficam ocultas até serem pedidas em **Exibir → Mostrar todas as consultas**. De longe, os nós mostram só o nome.
+- **Saber quem responde:** acima do prompt aparece o que será usado, Simulação ou modelo, e se isso gera custo. A troca feita ali vale para todos os níveis. O nome do ecossistema, no topo, abre a lista para trocar de pasta.
+- **Validação:** erro é o que impede a execução, como ligação inexistente, arquivo ausente, raiz inválida ou recurso solto. Seção com outro nome e chamada fora da matriz são avisos, porque cada pacote tem vocabulário próprio. A lista fica recolhida e agrupada; clique em um item para abrir o recurso.
 - **Acompanhar as entregas:** a aba **Entregáveis** lista o que cada execução produziu, por versão, e a faixa acima da linha do tempo mostra interações, revisões, tempo, tokens, contexto e controle de qualidade. A nota de qualidade vem do checklist do orquestrador; sem checklist, ela fica em branco.
 - **Gerar ecossistema** (menu Arquivo): a Fábrica desenha a estrutura e escreve o arquivo de cada recurso.
 - **Evoluir ecossistema** (menu Arquivo): pede uma mudança no ecossistema aberto. O botão **Desfazer** volta à versão anterior.
 - **Demonstração:** roda um exemplo completo em Simulação, com a árvore recolhida, para ver o ecossistema se abrindo.
+- **Ajustar a tela:** arraste as divisórias entre os painéis, ou use as setas com a divisória em foco. Clique duplo restaura o tamanho. Os botões na barra do mapa mostram ou recolhem Hierarquia, Telemetria e o painel direito, e **Só o mapa** recolhe os três. O tamanho e os painéis recolhidos ficam salvos no navegador. Um portão de aprovação reabre o painel direito sozinho. Em janelas com até 1.240 px as divisórias somem, porque os painéis ficam empilhados.
 - **Passo a passo:** pausa antes de cada envelope e de cada chamada. Avance com o botão ou com a barra de espaço.
 
 Clique em qualquer barra da linha do tempo para ver o que foi enviado ao modelo e o que voltou.

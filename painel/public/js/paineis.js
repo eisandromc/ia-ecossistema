@@ -20,16 +20,27 @@ function renderSide() {
     nw = iss.length - ne;
   const b = $('#valBadge');
   b.className = 'chip ' + (ne ? 'crit' : nw ? 'warn' : 'ok');
-  b.textContent = ne ? `${ne} erro${ne > 1 ? 's' : ''}` : nw ? `${nw} aviso${nw > 1 ? 's' : ''}` : 'Aprovado';
-  $('#valList').innerHTML = iss.length
-    ? iss
-        .slice(0, 60)
-        .map(
-          (i) =>
-            `<button class="val-item" data-id="${esc(i.id)}"><span class="sev${i.sev === 'w' ? ' w' : ''}"></span><span><b>${esc(i.id)}</b>${esc(i.m)}</span></button>`,
-        )
-        .join('')
-    : '<p class="val-ok">Nenhum problema: ids, ligações, seções e fontes conferem.</p>';
+  const plural = (n, nome) => `${n} ${nome}${n > 1 ? 's' : ''}`;
+  b.textContent = [ne && plural(ne, 'erro'), nw && plural(nw, 'aviso')].filter(Boolean).join(' · ') || 'Aprovado';
+  const html = iss.length ? gruposValidacao(iss) : '<p class="val-ok">Nenhum problema: ids, ligações, seções e fontes conferem.</p>';
+  // Refazer a lista fecharia os grupos que a pessoa abriu.
+  if (html !== ultimaValidacao) $('#valList').innerHTML = ultimaValidacao = html;
+}
+let ultimaValidacao = '';
+// Agrupa pela mensagem, com os erros primeiro: dezenas de linhas iguais escondem o que importa.
+function gruposValidacao(iss) {
+  const grupos = new Map();
+  for (const i of [...iss].sort((a, b) => (a.sev === b.sev ? 0 : a.sev === 'e' ? -1 : 1))) {
+    const chave = i.m.replace(/\s*\([^)]*\)$/, '');
+    if (!grupos.has(chave)) grupos.set(chave, { sev: i.sev, ids: [] });
+    grupos.get(chave).ids.push(i.id);
+  }
+  return [...grupos]
+    .map(
+      ([msg, g]) =>
+        `<details class="val-g"><summary><span class="sev${g.sev === 'w' ? ' w' : ''}"></span><span class="val-msg">${esc(msg)}</span><span class="val-n">${g.ids.length}</span></summary>${[...new Set(g.ids)].map((id) => `<button class="val-item" data-id="${esc(id)}">${esc(nomeDe(id))}<small>${esc(id)}</small></button>`).join('')}</details>`,
+    )
+    .join('');
 }
 function itemHtml(n) {
   const t = TYPES[n.tipo];
@@ -39,7 +50,8 @@ function itemHtml(n) {
 function treeHtml(id, nivel, caminho) {
   const n = byId(id);
   if (!n || caminho.has(id)) return '';
-  const kids = childrenOf(id);
+  // Durante uma demanda, a árvore mostra os mesmos elementos que o mapa.
+  const kids = childrenOf(id).filter((k) => !S.foco || S.foco.has(k));
   const open = S.expanded.has(id);
   const seta = kids.length
     ? `<button class="tw" data-tw="${esc(id)}" aria-expanded="${open}" aria-label="${open ? 'Recolher' : 'Expandir'} ${esc(n.nome)}">${open ? '▾' : '▸'}<small>${kids.length}</small></button>`
@@ -86,7 +98,9 @@ $('#valList').addEventListener('click', (e) => {
 });
 $('#search').addEventListener('input', renderTree);
 
-function rtab(name) {
+// Mudar de aba reabre o painel direito, menos no Inspetor: clicar em um nó não tira o mapa da tela cheia.
+function rtab(name, revelar = name !== 'insp') {
+  if (revelar) mostrarPainel('dir');
   $$('[data-rtab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rtab === name)));
   ['prompt', 'ent', 'insp', 'conn'].forEach((p) => ($('#pane' + p).hidden = p !== name));
   renderEntregaveis();
@@ -263,12 +277,6 @@ function toggleLink(on) {
   $('#linkHint').textContent = 'Clique no recurso de origem.';
 }
 $('#btnLink').onclick = () => toggleLink(!S.link);
-$('#btnFoco').onclick = (e) => {
-  const on = $('.work').classList.toggle('foco');
-  e.currentTarget.setAttribute('aria-pressed', String(on));
-  e.currentTarget.textContent = on ? 'Reduzir' : 'Ampliar';
-  requestAnimationFrame(fit);
-};
 $('#btnLayout').onclick = () => animateLayout(rootId());
 $('#btnCollapseAll').onclick = () => collapseAll();
 $('#btnExpandLevel').onclick = () => expandLevel();

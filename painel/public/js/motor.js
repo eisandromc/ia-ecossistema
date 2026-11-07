@@ -17,7 +17,6 @@ function newRun(kind, label, opts = {}) {
     gates: $('#optGates').checked,
     maxTasks: Math.max(1, +$('#optTasks').value || 5),
     fila: [],
-    usouPasso: false,
   };
   S.nstate = {};
   clearBubbles();
@@ -339,7 +338,6 @@ function gate(wfId, st, out) {
 }
 function finishGate(d) {
   $('#gate').hidden = true;
-  if (d.action === 'ok') Lud.conquista('guardiao');
   const r = S.run && S.run.gateResolve;
   if (r) {
     S.run.gateResolve = null;

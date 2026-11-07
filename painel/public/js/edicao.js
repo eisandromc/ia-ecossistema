@@ -119,9 +119,10 @@ function validate() {
       const m = byId(u);
       if (!m) E(n.id, `usa "${u}", que não existe`);
       else if (!CAN_USE[n.tipo].includes(m.tipo))
-        E(n.id, `${TYPES[n.tipo].label} não pode chamar ${TYPES[m.tipo].label} (${u})`);
+        W(n.id, `${TYPES[n.tipo].label} chamando ${TYPES[m.tipo].label}: fora da matriz de chamadas (${u})`);
     }
-    for (const nomes of SECTIONS[n.tipo] || []) if (!nomes.some((s) => t.includes(s))) E(n.id, `falta a seção "${nomes[0]}"`);
+    // Pacotes têm vocabulário próprio: seção com outro nome é compatibilidade, não falha.
+    for (const nomes of SECTIONS[n.tipo] || []) if (!nomes.some((s) => t.includes(s))) W(n.id, `sem a seção "${nomes[0]}"`);
     if (n.tipo === 'multiagentes' && !/Rodadas m[aá]ximas/i.test(t)) W(n.id, 'sem "Rodadas máximas": o painel usa 2 rodadas');
     if (t.includes('{{')) E(n.id, 'há campos {{…}} por preencher');
     if (t.length > 7500) W(n.id, `${fmtN(t.length)} caracteres (acima de 7.500)`);
@@ -135,7 +136,7 @@ function validate() {
     }
     if (n.tipo === 'skill') {
       const fm = parseFM(t) || {};
-      if (!fm._description && !t.includes('## Propósito')) E(n.id, 'skill sem description');
+      if (!fm._description && !t.includes('## Propósito')) W(n.id, 'skill sem description');
     }
     if (n.tipo === 'workflow')
       for (const st of parseSteps(t))

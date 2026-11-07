@@ -9,6 +9,9 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { adaptarCatalogo } from '../src/ecossistema.js';
 
+// Um ecossistema real do repositório, descoberto aqui para o teste não depender do nome da pasta.
+const RAIZ_REPO = path.resolve(import.meta.dirname, '../..');
+const ECO_REAL = fs.readdirSync(RAIZ_REPO).find((d) => fs.existsSync(path.join(RAIZ_REPO, d, 'ecosystem.yaml')));
 const CHAVE = 'chave-secreta-de-teste-1234';
 const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-teste-'));
 const envPath = path.join(pasta, '.env');
@@ -81,7 +84,7 @@ describe('servidor do painel', () => {
     await new Promise((ok) => falso.listen(0, '127.0.0.1', ok));
     fs.writeFileSync(
       envPath,
-      `CUSTOM_BASE_URL=http://127.0.0.1:${falso.address().port}/v1\nCUSTOM_API_KEY=${CHAVE}\nLLM_MAX_TOKENS=100\nLLM_TIMEOUT_MS=2000\n`,
+      `CUSTOM_BASE_URL=http://127.0.0.1:${falso.address().port}/v1\nCUSTOM_API_KEY=${CHAVE}\nLLM_MAX_TOKENS=100\nLLM_TIMEOUT_MS=2000\nECOSSISTEMA_DIR=../${ECO_REAL}\n`,
     );
     const porta = await portaLivre();
     base = `http://127.0.0.1:${porta}`;
@@ -293,11 +296,11 @@ describe('servidor do painel', () => {
 
   it('lista os diretórios da raiz, menos o painel, e só abre os da lista', async () => {
     const { diretorios } = await (await fetch(`${base}/api/ecossistemas`)).json();
-    assert.ok(diretorios.includes('ecossistema-ia-prompts'));
+    assert.ok(diretorios.includes(ECO_REAL));
     assert.ok(!diretorios.includes('painel'));
     assert.ok(!diretorios.some((d) => d.startsWith('.')));
     const abrir = (dir) => fetch(`${base}/api/ecossistema?dir=${encodeURIComponent(dir)}`);
-    assert.equal((await abrir('ecossistema-ia-prompts')).status, 200);
+    assert.equal((await abrir(ECO_REAL)).status, 200);
     assert.equal((await abrir('ecossistema-empresa')).status, 200);
     for (const dir of ['painel', '..', '../painel', 'nao-existe']) assert.equal((await abrir(dir)).status, 404, dir);
     assert.equal((await fetch(`${base}/api/ecossistema?dir=a&dir=b`)).status, 404, 'parâmetro repetido');
@@ -318,22 +321,23 @@ describe('servidor do painel', () => {
     after(() => fs.writeFileSync(envPath, envOriginal));
 
     it('troca só a linha do ECOSSISTEMA_DIR e preserva o resto do arquivo', async () => {
-      const antes = `# comentário\n${envOriginal}# ECOSSISTEMA_DIR=../comentado\nECOSSISTEMA_DIR=../outro\nPORTA=1\n`;
+      const semPasta = envOriginal.replace(/^ECOSSISTEMA_DIR=.*\n/m, '');
+      const antes = `# comentário\n${semPasta}# ECOSSISTEMA_DIR=../comentado\nECOSSISTEMA_DIR=../outro\nPORTA=1\n`;
       fs.writeFileSync(envPath, antes);
       fs.chmodSync(envPath, 0o600);
-      assert.deepEqual(await (await selecionar('ecossistema-ia-prompts')).json(), { gravado: true });
-      assert.equal(fs.readFileSync(envPath, 'utf8'), antes.replace('ECOSSISTEMA_DIR=../outro', 'ECOSSISTEMA_DIR=../ecossistema-ia-prompts'));
+      assert.deepEqual(await (await selecionar(ECO_REAL)).json(), { gravado: true });
+      assert.equal(fs.readFileSync(envPath, 'utf8'), antes.replace('ECOSSISTEMA_DIR=../outro', `ECOSSISTEMA_DIR=../${ECO_REAL}`));
       assert.equal(fs.statSync(envPath).mode & 0o777, 0o600, 'mantém as permissões');
       assert.ok(!fs.existsSync(`${envPath}.tmp`), 'não deixa temporário');
       const { padrao } = await (await fetch(`${base}/api/ecossistemas`)).json();
-      assert.equal(padrao, 'ecossistema-ia-prompts', 'o servidor já lê o novo valor');
+      assert.equal(padrao, ECO_REAL, 'o servidor já lê o novo valor');
     });
 
     it('não reescreve o arquivo sem mudança e acrescenta a linha que falta', async () => {
-      assert.deepEqual(await (await selecionar('ecossistema-ia-prompts')).json(), { gravado: false });
+      assert.deepEqual(await (await selecionar(ECO_REAL)).json(), { gravado: false });
       fs.writeFileSync(envPath, 'PORTA=1');
-      await selecionar('ecossistema-ia-prompts');
-      assert.equal(fs.readFileSync(envPath, 'utf8'), 'PORTA=1\nECOSSISTEMA_DIR=../ecossistema-ia-prompts\n');
+      await selecionar(ECO_REAL);
+      assert.equal(fs.readFileSync(envPath, 'utf8'), `PORTA=1\nECOSSISTEMA_DIR=../${ECO_REAL}\n`);
     });
 
     it('recusa pasta fora da lista sem tocar no .env', async () => {

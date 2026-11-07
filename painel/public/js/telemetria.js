@@ -169,7 +169,6 @@ function setTask(tid, status) {
 function abrirChamada(i) {
   const c = S.run && S.run.calls[i];
   if (!c) return;
-  Lud.conquista('detetive');
   const m = $('#modal');
   const fim = c.end ?? now();
   const abas = [

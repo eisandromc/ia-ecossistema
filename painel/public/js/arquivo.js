@@ -15,7 +15,21 @@ async function carregarDiretorios() {
   // ECOSSISTEMA_DIR fora da raiz não está na lista: abre pelo .env, sem escolher pasta.
   ECO.atual = diretorios.includes(padrao) ? padrao : '';
   ECO.selecionado = ECO.atual || diretorios[0] || '';
+  renderMenuEcossistema();
 }
+function renderMenuEcossistema() {
+  $('#ecoMenu').innerHTML = ECO.diretorios
+    .map((d) => `<button data-eco="${esc(d)}">${esc(d)}${d === ECO.atual ? '<small>Aberto agora</small>' : ''}</button>`)
+    .join('');
+}
+$('#ecoMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-eco]');
+  if (!b) return;
+  ECO.selecionado = b.dataset.eco;
+  const campo = $('#ecoDir');
+  if (campo) campo.value = ECO.selecionado;
+  carregarEcossistema($('#btnEco'));
+});
 async function buscarConectado() {
   const r = await fetch(`/api/ecossistema${ECO.atual ? `?dir=${encodeURIComponent(ECO.atual)}` : ''}`);
   const j = await r.json().catch(() => ({}));
@@ -58,6 +72,7 @@ async function carregarEcossistema(botao) {
   } finally {
     botao.disabled = false;
   }
+  renderMenuEcossistema();
   try {
     await gravarSelecao(ECO.atual);
     toast(`${ECO.atual}: ${S.nodes.length} recursos carregados e salvos no .env.`, 'ok');
@@ -67,13 +82,20 @@ async function carregarEcossistema(botao) {
 }
 
 /* ---------- arquivo: importar / exportar ---------- */
-$('#btnFile').onclick = (e) => {
-  const m = $('#fileMenu');
-  m.hidden = !m.hidden;
-  e.currentTarget.setAttribute('aria-expanded', String(!m.hidden));
-};
+function marcarMenu(menu, aberto) {
+  menu.hidden = !aberto;
+  menu.previousElementSibling.setAttribute('aria-expanded', String(aberto));
+}
+for (const [botao, menu] of [['#btnFile', '#fileMenu'], ['#btnEco', '#ecoMenu'], ['#btnExibir', '#exibirMenu']]) {
+  $(botao).addEventListener('click', () => marcarMenu($(menu), $(menu).hidden));
+}
+// Clicar fora ou escolher uma ação fecha o menu; marcar uma opção mantém aberto.
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('.menu-wrap')) $('#fileMenu').hidden = true;
+  const dentro = e.target.closest('.menu-wrap');
+  const acao = e.target.closest('.menu button');
+  $$('.menu').forEach((m) => {
+    if (m.closest('.menu-wrap') !== dentro || acao) marcarMenu(m, false);
+  });
 });
 $('#fileMenu').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');

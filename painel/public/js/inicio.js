@@ -2,7 +2,6 @@
 
 /* ---------- início ---------- */
 (async () => {
-  Lud.renderXP();
   Lud.narrarBoasVindas();
   try {
     await carregarProvedores();

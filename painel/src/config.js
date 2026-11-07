@@ -204,6 +204,6 @@ export function abrirNavegador() {
 }
 
 export function dirEcossistema() {
-  const d = (lerEnv().ECOSSISTEMA_DIR || '../ecossistema-ia-prompts').trim();
+  const d = (lerEnv().ECOSSISTEMA_DIR || '../ecossistema-educacional').trim();
   return path.resolve(RAIZ, d);
 }

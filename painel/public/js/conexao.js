@@ -88,7 +88,8 @@ function opcoesModelo(selecionado, primeira) {
       return ops ? `<optgroup label="${esc(p.nome)}">${ops}</optgroup>` : '';
     })
     .join('');
-  return `<option value=""${selecionado ? '' : ' selected'}>${esc(primeira)}</option><option value="sim"${selecionado === 'sim' ? ' selected' : ''}>🎭 Simulação (sem custo)</option>${grupos}`;
+  const inicial = primeira ? `<option value=""${selecionado ? '' : ' selected'}>${esc(primeira)}</option>` : '';
+  return `${inicial}<option value="sim"${selecionado === 'sim' ? ' selected' : ''}>🎭 Simulação (sem custo)</option>${grupos}`;
 }
 
 async function carregarProvedores(atualizar) {
@@ -110,7 +111,29 @@ function renderConnPill() {
     : reais.length === 1
       ? clip(parseAlvo(reais[0]).model, 22)
       : `${reais.length} modelos`;
+  renderModoEnvio();
 }
+// Mostra, ao lado do prompt, quem vai responder e se isso gera custo.
+function renderModoEnvio() {
+  const usados = [...modelosEmUso()];
+  const sel = $('#modoEscolha');
+  sel.innerHTML = opcoesModelo(usados.length === 1 ? usados[0] : '', usados.length > 1 ? `${usados.length} modelos, por nível` : '');
+  const custo = usados.some((v) => v !== 'sim');
+  const chip = $('#modoCusto');
+  chip.className = `chip ${custo ? 'warn' : ''}`;
+  chip.textContent = custo ? 'gera custo' : 'sem custo';
+}
+function aplicarModeloATodos(valor) {
+  NIVEIS_LLM.forEach((t) => (ESCOLHA.nivel[t] = valor));
+  salvarEscolha();
+  renderConn();
+  aoMudarModelos();
+  renderInspector();
+}
+$('#modoEscolha').addEventListener('change', (e) => {
+  if (travado()) return renderModoEnvio();
+  if (e.target.value) aplicarModeloATodos(e.target.value);
+});
 function statusModelo(p, m) {
   if (!p.configurado) return { chip: '', texto: p.local ? 'Sem URL' : 'Sem chave', dica: `Preencha ${p.variavel} no .env` };
   if (!provedorLigado(p)) return { chip: 'warn', texto: 'Desligado', dica: 'A conexão deste provedor está desligada' };
@@ -381,12 +404,7 @@ $('#paneconn').addEventListener('change', (e) => {
     return;
   }
   if (e.target.id === 'todosNiveis') {
-    if (!e.target.value) return;
-    NIVEIS_LLM.forEach((t) => (ESCOLHA.nivel[t] = e.target.value));
-    salvarEscolha();
-    renderConn();
-    aoMudarModelos();
-    renderInspector();
+    if (e.target.value) aplicarModeloATodos(e.target.value);
     return;
   }
   const t = e.target.dataset.nivel;
