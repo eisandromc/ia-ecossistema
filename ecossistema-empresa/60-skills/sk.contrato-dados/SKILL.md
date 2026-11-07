@@ -3,7 +3,7 @@ id: sk.contrato-dados
 tipo: skill
 nome: Contrato e Verificação de Dados
 versao: 1.1.0
-pai: dom.empresa-senior
+pai: dom.empresa-alltech
 usa: []
 plataformas:
 - chatgpt

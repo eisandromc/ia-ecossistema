@@ -43,4 +43,4 @@ Só iniciar com documentação oficial atual, arquitetura aprovada, conta autori
 
 ## Estado de entrega
 
-Um zip aberto e validado por testes locais pode ser marcado **VALIDADO LOCALMENTE** para **estrutura e integridade**. Ele **não** está validado em ChatGPT, Claude, Copilot ou Senior sem testes reais nessas plataformas.
+Um zip aberto e validado por testes locais pode ser marcado **VALIDADO LOCALMENTE** para **estrutura e integridade**. Ele **não** está validado em ChatGPT, Claude, Copilot ou AllTech sem testes reais nessas plataformas.

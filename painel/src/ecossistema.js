@@ -5,7 +5,7 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import { ECOSYSTEM_PATH, RAIZ, RAIZ_ECOSSISTEMAS } from './config.js';
 
-const TEXTO = /\.(md|ya?ml|py|txt|json)$/i;
+const TEXTO = /\.(md|ya?ml|py|txt|json|csv)$/i;
 const IGNORAR = new Set(['dist', 'node_modules', '.git', '__pycache__']);
 
 export function lerPacote(raiz) {

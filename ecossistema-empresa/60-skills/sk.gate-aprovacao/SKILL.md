@@ -3,7 +3,7 @@ id: sk.gate-aprovacao
 tipo: skill
 nome: Gate de Aprovação e Segurança
 versao: 1.1.0
-pai: dom.empresa-senior
+pai: dom.empresa-alltech
 usa: []
 plataformas:
 - chatgpt

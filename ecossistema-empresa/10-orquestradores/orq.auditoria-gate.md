@@ -3,7 +3,7 @@ id: orq.auditoria-gate
 tipo: orquestrador
 nome: Orquestrador de Auditoria e Gates
 versao: 1.1.0
-pai: dom.empresa-senior
+pai: dom.empresa-alltech
 usa:
 - ag.hcm-pessoas
 - ag.suporte-incidentes

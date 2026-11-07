@@ -3,7 +3,7 @@ id: rag.governanca
 tipo: rag
 nome: Referências de Governança
 versao: 1.1.0
-pai: dom.empresa-senior
+pai: dom.empresa-alltech
 usa: []
 plataformas:
 - chatgpt

@@ -3,7 +3,7 @@ id: sk.handoff
 tipo: skill
 nome: Handoff com Rastreamento
 versao: 1.1.0
-pai: dom.empresa-senior
+pai: dom.empresa-alltech
 usa: []
 plataformas:
 - chatgpt

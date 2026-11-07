@@ -1,6 +1,6 @@
 # Gabarito financeiro — dados inteiramente fictícios
 
-Fonte: `06_EXEMPLOS/dados_financeiros_ficticios.csv` (10 registros sintéticos, cinco clientes, duas competências). **Não representa números da Senior.**
+Fonte: `06_EXEMPLOS/dados_financeiros_ficticios.csv` (10 registros sintéticos, cinco clientes, duas competências). **Não representa números da AllTech.**
 
 | Competência | Faturado (R$) | Recebido (R$) | Custo direto (R$) | Saldo em aberto (R$) |
 |---|---:|---:|---:|---:|

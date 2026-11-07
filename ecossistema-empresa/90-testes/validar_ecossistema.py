@@ -2,7 +2,6 @@
 """Validação estrutural local do ecossistema; requer PyYAML. Não inicia agentes."""
 from pathlib import Path
 from collections import Counter
-from collections import Counter
 import sys
 try:
  import yaml

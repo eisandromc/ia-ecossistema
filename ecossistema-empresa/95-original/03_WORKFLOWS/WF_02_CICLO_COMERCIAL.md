@@ -7,7 +7,7 @@
 
 ## Objetivo e fronteira
 
-Qualificação e proposta comercial B2B. O fluxo representa um processo didático de análise e coordenação; **não aciona sistemas automaticamente**, não concede autorizações e não comprova práticas internas da Senior.
+Qualificação e proposta comercial B2B. O fluxo representa um processo didático de análise e coordenação; **não aciona sistemas automaticamente**, não concede autorizações e não comprova práticas internas da AllTech.
 
 ## Pré-condições
 

@@ -17,6 +17,7 @@ function newRun(kind, label, opts = {}) {
     gates: $('#optGates').checked,
     maxTasks: Math.max(1, +$('#optTasks').value || 5),
     fila: [],
+    acionados: new Set(),
   };
   S.nstate = {};
   clearBubbles();
@@ -25,6 +26,9 @@ function newRun(kind, label, opts = {}) {
   renderTelemetry();
   startTicker();
 }
+// Quanto da entrega de um agente chega ao próximo e à consolidação final.
+const LIMITE_CONTEXTO = 6000;
+const LIMITE_RETORNO = 12000;
 const nextTid = () => 'T-' + String(++S.run.tid).padStart(3, '0');
 // O que cada etapa diz no balão quando termina.
 const FALA = {
@@ -137,6 +141,7 @@ function sysFor(id) {
     .join('\n\n');
 }
 async function handoff(from, to, task) {
+  if (['agente', 'subagente'].includes(byId(to)?.tipo)) S.run.acionados.add(to);
   await passo(`${nomeDe(from)} vai entregar a tarefa ${task.tid} para ${nomeDe(to)}`);
   await reveal(to, from);
   ev('handoff', from, to, `${task.tid} · ${clip(task.objetivo, 110)}`);
@@ -177,9 +182,8 @@ function resourcesBlock(n) {
         .forEach((p) => out.push(`#### Referência ${p.split('/').pop()}\n${clip(S.files[p], 3000)}`));
     }
     if (m.tipo === 'rag') {
-      const fm = parseFM(S.files[m.arquivo]) || {};
       out.push(`### Base RAG ${u}\n${bodyOf(S.files[m.arquivo])}`);
-      (fm.fontes || []).forEach((f) => {
+      fontesDoRag(m).forEach((f) => {
         if (S.files[f]) out.push(`#### Fonte ${f.split('/').pop()}\n${clip(S.files[f], 6000)}`);
       });
     }
@@ -203,11 +207,8 @@ async function runSub(id, entrada, from, tid) {
   await retorno(id, from, tid, 'concluido');
   return j;
 }
-async function runAgent(id, task) {
-  const n = byId(id);
-  await handoff(task.from, id, task);
-  addTask(task.tid, id, task.objetivo);
-  for (const u of n.usa) {
+async function consultarRecursos(id) {
+  for (const u of byId(id).usa) {
     const m = byId(u);
     if (m && TRANS.has(m.tipo)) {
       await reveal(u, id);
@@ -216,6 +217,12 @@ async function runAgent(id, task) {
       await fly(id, u, 'consulta');
     }
   }
+}
+async function runAgent(id, task) {
+  const n = byId(id);
+  await handoff(task.from, id, task);
+  addTask(task.tid, id, task.objetivo);
+  await consultarRecursos(id);
   const subs = n.usa.filter((u) => byId(u) && byId(u).tipo === 'subagente');
   const sys = sysFor(id);
   const base = `HANDOFF ${task.tid}\nObjetivo: ${task.objetivo}\nEntradas: ${JSON.stringify(task.entradas || {})}\n${task.pedido ? 'Pedido original do usuário: ' + task.pedido + '\n' : ''}${task.contexto ? '\nContexto de etapas anteriores:\n' + clip(task.contexto, 6000) + '\n' : ''}\n${resourcesBlock(n)}`;
@@ -379,7 +386,7 @@ async function executarPasso(id, st, task, acc, tid, ajuste) {
       objetivo: `${st.passo}. ${nota || task.objetivo}`,
       entradas: task.entradas,
       pedido: task.pedido,
-      contexto: ajuste ? ajuste.saida : acc.map((a) => `[${a.passo}]\n${clip(a.entrega, 2500)}`).join('\n\n'),
+      contexto: ajuste ? ajuste.saida : acc.map((a) => `[${a.passo}]\n${clip(a.entrega, LIMITE_CONTEXTO)}`).join('\n\n'),
     });
   if (ex.tipo === 'multiagentes') {
     const anterior = acc.map((a) => `## ${a.passo}\n${a.entrega}`).join('\n\n') || task.pedido;
@@ -441,9 +448,12 @@ async function runWorkflow(id, task) {
   await handoff(task.from, id, task);
   addTask(task.tid, id, task.objetivo);
   const steps = parseSteps(S.files[n.arquivo]);
+  // Sem tabela de passos, cada recurso que executa é uma etapa. Skill e RAG são consultados, não executam.
+  const executores = n.usa.filter((u) => byId(u) && !TRANS.has(byId(u).tipo));
   const plan = steps.length
     ? steps
-    : n.usa.map((u, i) => ({ n: i + 1, passo: 'Etapa ' + (i + 1), executor: u, portao: false }));
+    : executores.map((u, i) => ({ n: i + 1, passo: `Etapa ${i + 1}: ${nomeDe(u)}`, executor: u, portao: false }));
+  if (!steps.length) await consultarRecursos(id);
   // Etapas sem executor declarado: o próprio workflow responde por elas e para no seu gate.
   if (!plan.length) return runWorkflowSemEquipe(n, task);
   const acc = [];
@@ -559,6 +569,19 @@ async function runMulti(id, task) {
       : '');
   return { status: 'concluido', entrega: pacote + ataMd, fontes: [] };
 }
+// Fontes que os agentes da equipe já recebem: o orquestrador não deve pedi-las ao usuário.
+function fontesDaEquipe(team) {
+  const vistos = new Set();
+  const fontes = new Set();
+  const visitar = (n) => {
+    if (!n || vistos.has(n.id)) return;
+    vistos.add(n.id);
+    if (n.tipo === 'rag') fontesDoRag(n).forEach((f) => fontes.add(f));
+    else n.usa.map(byId).forEach(visitar);
+  };
+  team.forEach(visitar);
+  return [...fontes];
+}
 async function runOrchestrator(id, task) {
   const n = byId(id);
   await handoff(task.from, id, task);
@@ -575,11 +598,15 @@ async function runOrchestrator(id, task) {
     };
   }
   const max = S.run.maxTasks;
+  const fontes = fontesDaEquipe(team);
+  const fontesTxt = fontes.length
+    ? `\n\nFontes já disponíveis (os agentes que as usam recebem o conteúdo completo; não peça ao usuário o que já está aqui):\n${fontes.map((f) => `- ${f}`).join('\n')}`
+    : '';
   const plan = await askJSON(
     id,
     'plan',
     sysFor(id),
-    `HANDOFF ${task.tid}\nPedido original do usuário: ${task.pedido}\nObjetivo: ${task.objetivo}\nEntradas: ${JSON.stringify(task.entradas || {})}\n\nEquipe disponível:\n${team.map((t) => `- ${t.id} (${TYPES[t.tipo].label}) — ${t.nome}`).join('\n')}\n\nMonte o plano com no máximo ${max} tarefas, usando só ids da equipe. Se um workflow cobre o pedido inteiro, use uma única tarefa para ele. Se faltar informação essencial, preencha "precisa_usuario" com UMA pergunta e deixe o plano vazio. Responda: {"entendimento":"até 2 linhas","plano":[{"para":"id","objetivo":"...","entradas":{}}],"precisa_usuario":null}`,
+    `HANDOFF ${task.tid}\nPedido original do usuário: ${task.pedido}\nObjetivo: ${task.objetivo}\nEntradas: ${JSON.stringify(task.entradas || {})}\n\nEquipe disponível:\n${team.map((t) => `- ${t.id} (${TYPES[t.tipo].label}) — ${t.nome}`).join('\n')}${fontesTxt}\n\nMonte o plano com no máximo ${max} tarefas, usando só ids da equipe. Inclua todos os especialistas e revisores que o seu arquivo exige para este tipo de pedido, e a revisão de qualidade quando ele a exigir. Se um workflow cobre o pedido inteiro, use uma única tarefa para ele. Se faltar informação essencial, preencha "precisa_usuario" com UMA pergunta e deixe o plano vazio. Responda: {"entendimento":"até 2 linhas","plano":[{"para":"id","objetivo":"...","entradas":{}}],"precisa_usuario":null}`,
     { team, task, orq: n },
     (t) => ({ plano: [], precisa_usuario: t }),
   );
@@ -620,7 +647,7 @@ async function runOrchestrator(id, task) {
       objetivo: String(t.objetivo || task.objetivo),
       entradas: t.entradas || task.entradas,
       pedido: task.pedido,
-      contexto: rets.map((r) => `[${r.para}]\n${clip(r.entrega, 2500)}`).join('\n\n'),
+      contexto: rets.map((r) => `[${r.para}]\n${clip(r.entrega, LIMITE_CONTEXTO)}`).join('\n\n'),
     };
     let r;
     if (m.tipo === 'agente') r = await runAgent(m.id, sub);
@@ -631,11 +658,12 @@ async function runOrchestrator(id, task) {
   }
   if (!rets.length) throw new Error(`${id} não delegou nenhuma tarefa válida. Execute de novo ou detalhe o pedido.`);
   const chk = sectionOf(S.files[n.arquivo], /Checklist|Crit[ée]rios de aceite/i);
+  ev('info', id, null, `Prompt final: consolidando ${rets.length} retorno(s) na entrega`);
   const fin = await askJSON(
     id,
     'integrate',
     sysFor(id),
-    `Integre os RETORNOS abaixo em uma entrega final para o usuário e aplique o seu checklist.\nPedido: ${task.pedido}\n\nRETORNOS:\n${rets.map((r) => `[${r.para}] status: ${r.status}\n${clip(r.entrega, 5000)}`).join('\n\n---\n\n') || '(nenhum)'}\n\nResponda: {"titulo":"...","resumo":"1 linha","entrega":"entrega completa em markdown","fontes":["..."],"checklist":[{"item":"...","ok":true}],"proximo_passo":"1 linha"}`,
+    `Integre os RETORNOS abaixo em uma entrega final para o usuário e aplique o seu checklist.\nPedido: ${task.pedido}\n\nRETORNOS:\n${rets.map((r) => `[${r.para}] status: ${r.status}\n${clip(r.entrega, LIMITE_RETORNO)}`).join('\n\n---\n\n') || '(nenhum)'}\n\nResponda: {"titulo":"...","resumo":"1 linha","entrega":"entrega completa em markdown","fontes":["..."],"checklist":[{"item":"...","ok":true}],"proximo_passo":"1 linha"}`,
     { rets, task, orq: n, chk },
     (t) => ({ titulo: 'Entrega', entrega: t }),
   );

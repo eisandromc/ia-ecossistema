@@ -7,7 +7,7 @@ const TYPES = {
     papel: 'A porta de entrada. Entende o pedido e escolhe quem cuida dele.',
     p: 'dom',
     label: 'Domínio',
-    plural: 'Domínio',
+    plural: 'Domínios',
     abbr: 'DOM',
     dir: '00-dominio',
     tpl: '_templates/dominio.md',
@@ -176,6 +176,12 @@ function parseFM(t) {
   }
 }
 const bodyOf = (t) => String(t || '').replace(FM_RE, '');
+// Fontes de uma base RAG: as do cabeçalho e os arquivos do pacote que o corpo cita entre crases.
+function fontesDoRag(n) {
+  const t = S.files[n.arquivo] || '';
+  const citadas = (bodyOf(t).match(/`[^`\s]+\.[a-z]+`/gi) || []).map((c) => c.slice(1, -1)).filter((p) => S.files[p] != null);
+  return [...new Set([...listaDe((parseFM(t) || {}).fontes), ...citadas])];
+}
 const tituloDe = (text) => /^#\s+(.+)$/m.exec(bodyOf(text || ''))?.[1].trim();
 function sectionOf(text, re) {
   const lines = bodyOf(text).split('\n');

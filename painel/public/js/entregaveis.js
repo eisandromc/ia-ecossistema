@@ -15,7 +15,7 @@ function itensEntregaveis(r) {
   if (!r) return ENTREGAVEIS.map((e) => ({ ...e, ...vazio }));
   const versao = (n) => (n ? `v${n}` : '—');
   const planos = chamadasDe(r, 'plan');
-  const agentes = chamadasDe(r, 'agent-final');
+  const agentes = entregasDosAgentes(r);
   const revisoes = chamadasDe(r, 'moderator');
   const rag = consultasRag(r);
   const portoes = r.events.filter((e) => e.type === 'portao');
@@ -30,7 +30,7 @@ function itensEntregaveis(r) {
     agentes: {
       selo: versao(agentes.length),
       ativo: emAndamento(r, 'agent', 'agent-final', 'sub'),
-      linhas: agentes.map((c) => `${nomeDe(c.node)}: entrega pronta`),
+      linhas: agentes.map((a) => `${nomeDe(a.id)}: entrega pronta`),
     },
     revisao: {
       selo: versao(revisoes.length),
@@ -135,4 +135,60 @@ function renderIndicadores() {
     tile(contexto ? `~${fmtCurto(contexto)}` : '—', 'contexto · janela não informada') +
     tile(q ? `${q.pct}%` : '—', `Controle de Qualidade${q ? ` rodada ${q.rodada}` : ''} · meta ${META_QUALIDADE}%`, barra);
   renderEntregaveis();
+}
+
+/* ---------- conferência da execução e arquivo final ---------- */
+// O que de fato aconteceu: quem foi acionado, quem respondeu e por qual modelo.
+function rastreioDe(r) {
+  const respondeu = (id) => r.calls.filter((c) => c.node === id && c.ok);
+  const agentes = [...r.acionados].map((id) => {
+    const calls = respondeu(id);
+    return { id, nome: nomeDe(id), chamadas: calls.length, modelos: [...new Set(calls.map((c) => c.alvo))] };
+  });
+  return {
+    agentes,
+    faltaram: agentes.filter((a) => !a.chamadas),
+    reais: r.calls.filter((c) => c.ok && c.provider !== 'sim').length,
+    simuladas: r.calls.filter((c) => c.ok && c.provider === 'sim').length,
+    final: r.calls.some((c) => c.kind === 'integrate' && c.ok),
+  };
+}
+function rastreioHtml(r) {
+  const x = rastreioDe(r);
+  const n = x.agentes.length;
+  const origem = !x.simuladas ? `${x.reais} chamada(s) ao LLM` : x.reais ? `${x.reais} ao LLM e ${x.simuladas} em Simulação` : `${x.simuladas} em Simulação, sem LLM`;
+  const faltas = x.faltaram.length ? `<div class="note warn">Sem resposta: ${esc(x.faltaram.map((a) => a.nome).join(', '))}.</div>` : '';
+  const mistura = x.reais && x.simuladas ? '<div class="note warn">Parte desta execução rodou em Simulação: confira o modelo por nível na aba Conexão.</div>' : '';
+  const lista = x.agentes.map((a) => `<li>${esc(a.nome)}: ${a.chamadas} chamada(s)${a.modelos.length ? `, ${esc(a.modelos.join(', ').replace(/^sim$/, 'Simulação'))}` : ''}</li>`).join('');
+  return `${faltas}${mistura}<details class="rastro"><summary>Passou por ${n} agente${n === 1 ? '' : 's'} · ${origem}${x.final ? ' · prompt final executado' : ''}</summary><ul>${lista || '<li>Nenhum agente acionado.</li>'}</ul></details>`;
+}
+// Agente com subagentes entrega na chamada "agent" quando não delega; a que só delega não é entrega.
+function entregasDosAgentes(r) {
+  return r.calls
+    .filter((c) => ['agent', 'agent-final'].includes(c.kind) && c.ok)
+    .flatMap((c) => {
+      try {
+        const j = parseJSON(c.resposta);
+        return j.chamar?.length ? [] : [{ id: c.node, entrega: normRet(j).entrega }];
+      } catch {
+        return [{ id: c.node, entrega: c.resposta }];
+      }
+    });
+}
+function arquivoDaEntrega(r, res) {
+  const x = rastreioDe(r);
+  const lista = (titulo, itens) => (itens?.length ? `\n## ${titulo}\n\n${itens.map((i) => `- ${i}`).join('\n')}\n` : '');
+  const anexos = entregasDosAgentes(r).map((a) => `\n### ${nomeDe(a.id)}\n\n${a.entrega}\n`).join('');
+  return [
+    `# ${res.titulo || 'Entrega'}\n`,
+    `**Pedido:** ${r.label}  \n**Ecossistema:** ${S.meta.nome}  \n**Data:** ${new Date().toLocaleString('pt-BR')}\n`,
+    res.resumo ? `${res.resumo}\n` : '',
+    res.aviso ? `> ${res.aviso}\n` : '',
+    `${res.entrega}\n`,
+    lista('Fontes', res.fontes),
+    lista('Checklist', res.checklist?.map((c) => `${c.ok ? '[x]' : '[ ]'} ${c.item}`)),
+    res.proximo ? `\n## Próximo passo\n\n${res.proximo}\n` : '',
+    lista('Agentes acionados', x.agentes.map((a) => `${a.nome}: ${a.chamadas} chamada(s), ${a.modelos.join(', ') || 'sem resposta'}`)),
+    anexos ? `\n## Entregas de cada agente\n${anexos}` : '',
+  ].join('\n');
 }

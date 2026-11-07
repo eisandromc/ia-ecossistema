@@ -2,7 +2,7 @@
 
 ## Situação
 
-O **Cliente Aurora** deseja implantar três componentes em um sistema fictício de gestão: cadastro de contratos, aprovação de compras e painel de indicadores. Esta narrativa não retrata projetos ou produtos efetivos da Senior.
+O **Cliente Aurora** deseja implantar três componentes em um sistema fictício de gestão: cadastro de contratos, aprovação de compras e painel de indicadores. Esta narrativa não retrata projetos ou produtos efetivos da AllTech.
 
 ## Premissas para o exercício (não aprovadas)
 

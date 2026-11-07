@@ -2,7 +2,7 @@
 
 ## Contexto
 
-Uma empresa fictícia que vende e implanta componentes de software a cinco clientes quer comparar faturamento, recebimentos e custos diretos de setembro versus outubro de 2026. O exercício **não** representa o faturamento da Senior nem de seus clientes.
+Uma empresa fictícia que vende e implanta componentes de software a cinco clientes quer comparar faturamento, recebimentos e custos diretos de setembro versus outubro de 2026. O exercício **não** representa o faturamento da AllTech nem de seus clientes.
 
 ## Artefatos
 

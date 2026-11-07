@@ -181,7 +181,7 @@ $('#fileImport').onchange = async (e) => {
       if (/\.zip$/i.test(f.name)) {
         const z = await JSZip.loadAsync(f);
         for (const [p, en] of Object.entries(z.files)) {
-          if (en.dir || !/\.(md|ya?ml|py|txt|json)$/i.test(p)) continue;
+          if (en.dir || !/\.(md|ya?ml|py|txt|json|csv)$/i.test(p)) continue;
           raw[p] = await en.async('string');
         }
       } else {

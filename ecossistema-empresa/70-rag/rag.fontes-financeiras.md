@@ -3,7 +3,7 @@ id: rag.fontes-financeiras
 tipo: rag
 nome: Referências Financeiras Fictícias
 versao: 1.1.0
-pai: dom.empresa-senior
+pai: dom.empresa-alltech
 usa: []
 plataformas:
 - chatgpt
@@ -22,4 +22,4 @@ Fonte de dados demonstrativa e leitura documental, **não é índice vetorial** 
 
 ## Protocolo de consulta manual
 Ler a fonte autorizada, identificar linhas/campos exatos, citar caminho do arquivo e registrar lacunas.
-Se não houver acesso ao arquivo, retornar PENDENTE. Nunca pressupor acesso ao ERP Senior.
+Se não houver acesso ao arquivo, retornar PENDENTE. Nunca pressupor acesso ao ERP AllTech.

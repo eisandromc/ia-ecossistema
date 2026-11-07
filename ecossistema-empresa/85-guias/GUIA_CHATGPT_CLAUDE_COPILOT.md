@@ -10,7 +10,7 @@
 | Anexar arquivos `.md` | sujeito ao suporte do chat/projeto | sujeito ao suporte do projeto/chat | sujeito ao suporte do produto |
 | Vários agentes independentes | **não pressupor** em chat padrão | **não pressupor** em chat padrão | **não pressupor** em chat padrão |
 | Agendar workflow só com MD | não | não | não |
-| Acessar sistemas Senior com este zip | não | não | não |
+| Acessar sistemas AllTech com este zip | não | não | não |
 | RAG indexado e validado só com anexos | não comprovado | não comprovado | não comprovado |
 
 ## Método universal sem programação
@@ -37,4 +37,4 @@
 
 ## Para uma aplicação real
 
-A implementação exige: plataforma de runtime/orquestração, chamadas de modelos/serviços, camada de autenticação, contrato de APIs autorizado, logs, gestão de erros, testes, observabilidade, consentimentos e governança. **Integrações com Senior não foram implementadas**. O portal oficial de documentação da Senior pode orientar uma análise de viabilidade técnica, mas não substitui credenciais e autorização: https://documentacao.senior.com.br/.
+A implementação exige: plataforma de runtime/orquestração, chamadas de modelos/serviços, camada de autenticação, contrato de APIs autorizado, logs, gestão de erros, testes, observabilidade, consentimentos e governança. **Integrações com AllTech não foram implementadas**. A documentação oficial da AllTech pode orientar uma análise de viabilidade técnica, mas não substitui credenciais e autorização.

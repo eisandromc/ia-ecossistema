@@ -7,7 +7,7 @@
 
 ## Objetivo e fronteira
 
-Triagem de atendimento e incidentes. O fluxo representa um processo didático de análise e coordenação; **não aciona sistemas automaticamente**, não concede autorizações e não comprova práticas internas da Senior.
+Triagem de atendimento e incidentes. O fluxo representa um processo didático de análise e coordenação; **não aciona sistemas automaticamente**, não concede autorizações e não comprova práticas internas da AllTech.
 
 ## Pré-condições
 

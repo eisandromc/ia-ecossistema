@@ -23,7 +23,7 @@ plataformas:
 
 ## Objetivo e fronteira
 
-Análise de desvios para liderança — canvas FORJA. O fluxo representa um processo didático de análise e coordenação; **não aciona sistemas automaticamente**, não concede autorizações e não comprova práticas internas da Senior.
+Análise de desvios para liderança — canvas FORJA. O fluxo representa um processo didático de análise e coordenação; **não aciona sistemas automaticamente**, não concede autorizações e não comprova práticas internas da AllTech.
 
 ## Pré-condições
 

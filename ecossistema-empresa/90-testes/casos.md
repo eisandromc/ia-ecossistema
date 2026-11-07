@@ -14,3 +14,7 @@ Verifica parse YAML, ID único, arquivos existentes, frontmatter, referências e
 
 ## Aceite
 Passar nos testes estáticos não comprova execução de agentes, funcionalidades da plataforma ou integração de produção.
+
+## Testes das integrações v1.2.0
+
+Executar a suíte de validação estrutural `90-testes/validar_integracoes.py`. Para testes comportamentais não executados, consultar `90-testes/casos-integracoes.md`. Nenhuma execução de envio, gravação em Drive ou escrita GitHub foi efetuada no empacotamento.

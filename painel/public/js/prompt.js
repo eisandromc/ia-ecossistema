@@ -206,6 +206,14 @@ function finish(status, res, err) {
     statusLine(`<span class="chip ok">Concluída</span> ${calls} chamada(s) em ${fmtMs(r.t1)}${usados}${desfazer}`);
     return;
   }
+  // O que já ficou pronto não se perde quando a execução para antes do prompt final.
+  const prontas = entregasDosAgentes(r);
+  if (prontas.length)
+    showResult({
+      titulo: 'Entrega parcial',
+      aviso: 'A execução parou antes do prompt final. Este é o que os agentes concluíram.',
+      entrega: prontas.map((a) => `### ${nomeDe(a.id)}\n\n${a.entrega}`).join('\n\n'),
+    });
   // Erro e interrupção entram no histórico: a linha de status é trocada a cada envio.
   chatAdd(
     `<div class="msg sis">${
@@ -224,8 +232,13 @@ $('#statusLine').addEventListener('click', (e) => {
   }
 });
 function showResult(res) {
-  const sim = S.run && S.run.calls.every((c) => c.provider === 'sim');
-  const b = chatAdd(`<div class="card-box result"><div class="hd"><b>${esc(res.titulo || 'Resultado')}</b><span class="row-btns">${sim ? '<span class="chip">Simulação</span>' : ''}<button class="btn sm copiar">Copiar</button></span></div><div class="bd mdv">${res.resumo ? `<p class="hint-txt" style="margin-top:0">${esc(res.resumo)}</p>` : ''}${res.aviso ? `<div class="note warn">${esc(res.aviso)}</div>` : ''}${md(res.entrega)}${res.fontes && res.fontes.length ? `<p style="margin-top:10px"><b>Fontes:</b> ${res.fontes.map((f) => `<code>${esc(f)}</code>`).join(' ')}</p>` : ''}${res.checklist && res.checklist.length ? `<ul class="checks">${res.checklist.map((c) => `<li><span class="${c.ok ? 'y' : 'n'}">${c.ok ? '✓' : '✗'}</span>${esc(c.item)}</li>`).join('')}</ul>` : ''}${res.proximo ? `<p class="hint-txt" style="margin-top:10px">Próximo passo: ${esc(res.proximo)}</p>` : ''}</div></div>`);
+  const r = S.run;
+  const sim = r && r.calls.every((c) => c.provider === 'sim');
+  const baixar = res.pergunta ? '' : '<button class="btn sm baixar">Baixar .md</button>';
+  const b = chatAdd(`<div class="card-box result"><div class="hd"><b>${esc(res.titulo || 'Resultado')}</b><span class="row-btns">${sim ? '<span class="chip">Simulação</span>' : ''}<button class="btn sm copiar">Copiar</button>${baixar}</span></div><div class="bd mdv">${res.resumo ? `<p class="hint-txt" style="margin-top:0">${esc(res.resumo)}</p>` : ''}${res.aviso ? `<div class="note warn">${esc(res.aviso)}</div>` : ''}${md(res.entrega)}${res.fontes && res.fontes.length ? `<p style="margin-top:10px"><b>Fontes:</b> ${res.fontes.map((f) => `<code>${esc(f)}</code>`).join(' ')}</p>` : ''}${res.checklist && res.checklist.length ? `<ul class="checks">${res.checklist.map((c) => `<li><span class="${c.ok ? 'y' : 'n'}">${c.ok ? '✓' : '✗'}</span>${esc(c.item)}</li>`).join('')}</ul>` : ''}${res.proximo ? `<p class="hint-txt" style="margin-top:10px">Próximo passo: ${esc(res.proximo)}</p>` : ''}${res.pergunta ? '' : rastreioHtml(r)}</div></div>`);
+  const nomeArquivo = `${slugify(res.titulo || 'entrega')}-${r.turno || 1}.md`;
+  const botao = b.querySelector('.baixar');
+  if (botao) botao.onclick = () => saveFile(nomeArquivo, new Blob([arquivoDaEntrega(r, res)], { type: 'text/markdown' }));
   b.querySelector('.copiar').onclick = async () => {
     try {
       await navigator.clipboard.writeText(res.entrega);

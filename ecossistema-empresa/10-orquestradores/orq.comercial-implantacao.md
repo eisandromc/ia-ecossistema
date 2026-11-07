@@ -3,7 +3,7 @@ id: orq.comercial-implantacao
 tipo: orquestrador
 nome: Orquestrador Comercial e Implantação
 versao: 1.1.0
-pai: dom.empresa-senior
+pai: dom.empresa-alltech
 usa:
 - ag.crm-comercial
 - ag.compras-suprimentos

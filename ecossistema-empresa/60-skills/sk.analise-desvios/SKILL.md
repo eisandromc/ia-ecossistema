@@ -3,7 +3,7 @@ id: sk.analise-desvios
 tipo: skill
 nome: Análise Rastreável de Desvios
 versao: 1.1.0
-pai: dom.empresa-senior
+pai: dom.empresa-alltech
 usa: []
 plataformas:
 - chatgpt

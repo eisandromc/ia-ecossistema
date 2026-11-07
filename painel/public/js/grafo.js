@@ -13,6 +13,55 @@ const ANIM_ENVELOPE_MS = 1000;
 const GRAFO_GRANDE = 12;
 const ZOOM_LONGE = 0.7;
 
+/* ---------- título completo: a altura de cada nó vem do número de linhas ---------- */
+const TITULO_LARGURA = 127; // do texto até o selo de estado, no canto do cartão
+const TITULO = {
+  perto: { fonte: '500 13px "IBM Plex Sans", system-ui, sans-serif', linha: 16 },
+  longe: { fonte: '600 19px "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif', linha: 23 },
+};
+const medidor = document.createElement('canvas').getContext('2d');
+const linhasGuardadas = new Map();
+function cortarPalavra(palavra) {
+  const partes = [];
+  let parte = '';
+  for (const c of palavra) {
+    if (parte && medidor.measureText(parte + c).width > TITULO_LARGURA) {
+      partes.push(parte);
+      parte = '';
+    }
+    parte += c;
+  }
+  return [...partes, parte];
+}
+function linhasDoTitulo(nome, modo) {
+  const chave = `${modo}|${nome}`;
+  if (linhasGuardadas.has(chave)) return linhasGuardadas.get(chave);
+  medidor.font = TITULO[modo].fonte;
+  const linhas = [];
+  let atual = '';
+  for (const palavra of String(nome).split(/\s+/).filter(Boolean)) {
+    const tentativa = atual ? `${atual} ${palavra}` : palavra;
+    if (medidor.measureText(tentativa).width <= TITULO_LARGURA) {
+      atual = tentativa;
+      continue;
+    }
+    if (atual) linhas.push(atual);
+    const partes = cortarPalavra(palavra);
+    linhas.push(...partes.slice(0, -1));
+    atual = partes.at(-1);
+  }
+  if (atual) linhas.push(atual);
+  linhasGuardadas.set(chave, linhas);
+  return linhas;
+}
+// A altura vale para os dois modos, para o mapa não se reorganizar a cada zoom.
+function alturaDe(id) {
+  const n = byId(id);
+  if (!n) return NH;
+  const perto = NH + (linhasDoTitulo(n.nome, 'perto').length - 1) * TITULO.perto.linha;
+  const longe = 50 + (linhasDoTitulo(n.nome, 'longe').length - 1) * TITULO.longe.linha;
+  return Math.max(perto, longe);
+}
 const childrenOf = (id) => {
   const n = byId(id);
   return n ? n.usa.filter((u) => byId(u) && u !== id) : [];
@@ -175,7 +224,9 @@ function layout() {
       S.bandY = y - 18;
     }
     rows[r].forEach((n) => (S.pos[n.id] = { x: x[n.id], y }));
-    y += NH + GY;
+    const altura = Math.max(...rows[r].map((n) => alturaDe(n.id)));
+    if (r === 5) S.bandAlt = altura;
+    y += altura + GY;
   });
 }
 
@@ -197,18 +248,18 @@ function edgePath(a, b) {
   const x1 = p.x + NW / 2,
     x2 = q.x + NW / 2;
   if (Math.abs(p.y - q.y) < 1) {
-    const y = p.y + NH;
+    const y = p.y + alturaDe(a);
     const d = Math.max(34, Math.abs(x2 - x1) * 0.22);
     return `M${x1} ${y} C${x1} ${y + d} ${x2} ${y + d} ${x2} ${y + 3}`;
   }
   if (q.y > p.y) {
-    const y1 = p.y + NH,
+    const y1 = p.y + alturaDe(a),
       y2 = q.y - 3,
       m = (y2 - y1) * 0.5;
     return `M${x1} ${y1} C${x1} ${y1 + m} ${x2} ${y2 - m} ${x2} ${y2}`;
   }
   const y1 = p.y,
-    y2 = q.y + NH + 3;
+    y2 = q.y + alturaDe(b) + 3;
   return `M${x1} ${y1} C${x1} ${y1 - 70} ${x2} ${y2 + 70} ${x2} ${y2}`;
 }
 function renderEdges() {
@@ -238,7 +289,7 @@ function renderBands() {
     const xs = tr.map((n) => S.pos[n.id].x);
     const x0 = Math.min(...xs) - 24,
       x1 = Math.max(...xs) + NW + 24;
-    h += `<g class="band"><rect x="${x0}" y="${S.bandY - 14}" width="${x1 - x0}" height="${NH + 52}" rx="10"/><text x="${x0 + 14}" y="${S.bandY + 4}">Consultados · skills e RAG</text></g>`;
+    h += `<g class="band"><rect x="${x0}" y="${S.bandY - 14}" width="${x1 - x0}" height="${(S.bandAlt ?? NH) + 52}" rx="10"/><text x="${x0 + 14}" y="${S.bandY + 4}">Consultados · skills e RAG</text></g>`;
   }
   gB.innerHTML = h;
 }
@@ -247,7 +298,7 @@ function expSvg(n) {
   if (!kids) return '';
   const open = S.expanded.has(n.id);
   const nudge = !open && !S.expanded.size && n.id === rootId() ? ' nudge' : '';
-  return `<g class="exp${nudge}" transform="translate(${NW / 2} ${NH})" aria-hidden="true"><circle r="13"/><text y="4.5">${open ? '−' : '+' + kids}</text></g>`;
+  return `<g class="exp${nudge}" transform="translate(${NW / 2} ${alturaDe(n.id)})" aria-hidden="true"><circle r="13"/><text y="4.5">${open ? '−' : '+' + kids}</text></g>`;
 }
 function bubbleSvg(b) {
   const txt = clip(b.text, 32);
@@ -255,30 +306,25 @@ function bubbleSvg(b) {
   const x = (NW - w) / 2;
   return `<g class="bub ${b.kind}"><rect x="${x}" y="-40" width="${w}" height="26" rx="13"/><path d="M${NW / 2 - 6} -15 L${NW / 2} -7 L${NW / 2 + 6} -15z"/><text x="${NW / 2}" y="-22.5">${esc(txt)}</text></g>`;
 }
-// De longe, nome grande em duas linhas no lugar do id e do modelo.
-function nomeLongeSvg(nome) {
-  const linhas = ['', ''];
-  let i = 0;
-  for (const p of String(nome).split(/\s+/)) {
-    // Depois de passar para a segunda linha não volta: a ordem das palavras se perderia.
-    if (i === 0 && linhas[0] && `${linhas[0]} ${p}`.length > 14) i = 1;
-    linhas[i] = linhas[i] ? `${linhas[i]} ${p}` : p;
-  }
-  return `<text class="nl" x="62" y="${linhas[1] ? 33 : 46}">${esc(clip(linhas[0], 15))}</text>${linhas[1] ? `<text class="nl" x="62" y="60">${esc(clip(linhas[1], 15))}</text>` : ''}`;
-}
 function nodeSvg(n, entrando) {
   const p = S.pos[n.id] || { x: 0, y: 0 };
   const t = TYPES[n.tipo] || TYPES.subagente;
   const b = S.bubbles[n.id];
   const apagado = S.busca && !casaBusca(n, S.busca);
+  const altura = alturaDe(n.id);
+  const titulo = linhasDoTitulo(n.nome, 'perto');
+  const abaixo = 24 + (titulo.length - 1) * TITULO.perto.linha;
+  const tituloLonge = linhasDoTitulo(n.nome, 'longe');
+  const inicioLonge = Math.round((altura - (tituloLonge.length - 1) * TITULO.longe.linha) / 2 + 6);
   return `<g class="node${S.sel === n.id ? ' sel' : ''}${entrando ? ' enter' : ''}${apagado ? ' dim' : ''}" data-id="${esc(n.id)}" style="--c:${tcolor(n.tipo)}" transform="translate(${p.x} ${p.y})" tabindex="0" role="button" aria-label="${esc(t.label + ' ' + n.nome + ' (' + n.id + ')')}"${S.nstate[n.id] ? ` data-state="${S.nstate[n.id]}"` : ''}>
   <title>${esc(t.papel)}</title>
-  <rect class="halo" x="-5" y="-5" width="${NW + 10}" height="${NH + 10}" rx="13"/>
-  <rect class="card" width="${NW}" height="${NH}" rx="10"/>
+  <rect class="halo" x="-5" y="-5" width="${NW + 10}" height="${altura + 10}" rx="13"/>
+  <rect class="card" width="${NW}" height="${altura}" rx="10"/>
   <rect class="badge" x="10" y="12" width="42" height="42" rx="10"/><text class="ava" x="31" y="40">${t.ava}</text>
-  <text class="nm" x="62" y="24">${esc(clip(n.nome, 17))}</text><text class="nid" x="62" y="41">${esc(clip(n.id, 22))}</text>
-  <text class="nmod" x="62" y="60">${esc(rotuloNo(n))}</text>
-  ${nomeLongeSvg(n.nome)}
+  ${titulo.map((l, i) => `<text class="nm" x="62" y="${24 + i * TITULO.perto.linha}">${esc(l)}</text>`).join('')}
+  <text class="nid" x="62" y="${abaixo + 17}">${esc(clip(n.id, 20))}</text>
+  <text class="nmod" x="62" y="${abaixo + 36}">${esc(rotuloNo(n))}</text>
+  ${tituloLonge.map((l, i) => `<text class="nl" x="62" y="${inicioLonge + i * TITULO.longe.linha}">${esc(l)}</text>`).join('')}
   <g class="st" transform="translate(${NW - 16} 16)"><circle r="6.5"/><path d="M-3 0l2 2 4-4"/></g>${expSvg(n)}${b ? bubbleSvg(b) : ''}</g>`;
 }
 function renderNodes(novos) {
@@ -302,8 +348,9 @@ function renderGraph() {
 }
 function renderCanvasSub() {
   const el = $('#canvasSub');
-  if (el)
-    el.textContent = `${S.visible.size} de ${S.nodes.length} recursos`;
+  if (!el) return;
+  el.textContent = `${S.visible.size} de ${S.nodes.length}`;
+  el.title = `${el.textContent} recursos à vista`;
 }
 function renderLegend() {
   const present = TYPE_ORDER.filter((t) => S.nodes.some((n) => n.tipo === t));
@@ -322,7 +369,7 @@ function viewToFit() {
   const x0 = Math.min(...xs.map((p) => p.x)) - 34,
     x1 = Math.max(...xs.map((p) => p.x)) + NW + 34,
     y0 = Math.min(...xs.map((p) => p.y)) - 96,
-    y1 = Math.max(...xs.map((p) => p.y)) + NH + 44;
+    y1 = Math.max(...Object.entries(S.pos).map(([id, p]) => p.y + alturaDe(id))) + 44;
   const k = Math.max(0.25, Math.min(1.15, r.width / (x1 - x0), r.height / (y1 - y0)));
   return { k, x: (r.width - (x1 - x0) * k) / 2 - x0 * k, y: (r.height - (y1 - y0) * k) / 2 - y0 * k };
 }
@@ -432,11 +479,12 @@ function seguir(a, b) {
   const r = svg.getBoundingClientRect();
   if (!pts.length || !r.width) return;
   const xs = pts.map((p) => p.x),
-    ys = pts.map((p) => p.y);
+    ys = pts.map((p) => p.y),
+    meia = Math.max(alturaDe(a), alturaDe(b)) / 2;
   const x0 = Math.min(...xs) - NW / 2 - 50,
     x1 = Math.max(...xs) + NW / 2 + 50,
-    y0 = Math.min(...ys) - NH / 2 - 62,
-    y1 = Math.max(...ys) + NH / 2 + 44;
+    y0 = Math.min(...ys) - meia - 62,
+    y1 = Math.max(...ys) + meia + 44;
   const k = Math.max(0.3, Math.min(1, r.width / (x1 - x0), r.height / (y1 - y0)));
   moverVista({ k, x: r.width / 2 - ((x0 + x1) / 2) * k, y: r.height / 2 - ((y0 + y1) / 2) * k }, ANIM_CAMERA_MS / S.speed);
 }
@@ -493,7 +541,7 @@ const ENVELOPE = { handoff: '✉️', retorno: '✅', consulta: '🔎' };
 function centroDe(id) {
   if (id == null) return userPoint();
   const p = S.pos[id];
-  return p ? { x: p.x + NW / 2, y: p.y + NH / 2 } : null;
+  return p ? { x: p.x + NW / 2, y: p.y + alturaDe(id) / 2 } : null;
 }
 function fly(a, b, tipo, rotulo) {
   if (!S.run || !$('#optAnim').checked) return Promise.resolve();
@@ -654,7 +702,7 @@ function centerOn(id) {
   camTok++;
   const r = svg.getBoundingClientRect();
   S.view.x = r.width / 2 - (p.x + NW / 2) * S.view.k;
-  S.view.y = r.height / 2 - (p.y + NH / 2) * S.view.k;
+  S.view.y = r.height / 2 - (p.y + alturaDe(id) / 2) * S.view.k;
   applyView();
 }
 
@@ -678,4 +726,13 @@ gN.addEventListener('pointerleave', () => realcar(null));
 $('#optConsultas').addEventListener('change', (e) => {
   S.verConsultas = e.target.checked;
   renderEdges();
+});
+
+// As fontes da web chegam depois do primeiro desenho e mudam a largura do texto.
+document.fonts?.ready.then(() => {
+  linhasGuardadas.clear();
+  if (!S.nodes.length || emExecucao()) return;
+  layout();
+  renderGraph();
+  fit();
 });

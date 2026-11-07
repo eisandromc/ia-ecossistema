@@ -7,7 +7,7 @@
 
 ## Objetivo e fronteira
 
-Planejamento e homologação de implantação de componentes. O fluxo representa um processo didático de análise e coordenação; **não aciona sistemas automaticamente**, não concede autorizações e não comprova práticas internas da Senior.
+Planejamento e homologação de implantação de componentes. O fluxo representa um processo didático de análise e coordenação; **não aciona sistemas automaticamente**, não concede autorizações e não comprova práticas internas da AllTech.
 
 ## Pré-condições
 

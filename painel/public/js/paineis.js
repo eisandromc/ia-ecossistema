@@ -12,8 +12,11 @@ function renderSide() {
   $('#ecoVer').textContent = 'v' + (S.meta.versao || '1.0.0');
   const c = {};
   S.nodes.forEach((n) => (c[n.tipo] = (c[n.tipo] || 0) + 1));
-  $('#ecoCount').textContent =
-    `${S.nodes.length} recursos · ${c.agente || 0} agentes · ${c.orquestrador || 0} orquestradores`;
+  const tipos = TYPE_ORDER.filter((t) => c[t]).map((t) => {
+    const nome = c[t] === 1 ? TYPES[t].label : TYPES[t].plural;
+    return `${c[t]} ${t === 'rag' ? nome : nome.toLowerCase()}`;
+  });
+  $('#ecoCount').textContent = [`${S.nodes.length} recursos`, ...tipos].join(' · ');
   renderTree();
   const iss = validate();
   const ne = iss.filter((i) => i.sev === 'e').length,

@@ -23,7 +23,7 @@
         <button class="eco-btn" id="btnEco" aria-haspopup="true" aria-expanded="false" title="Trocar de ecossistema"><span id="ecoName">—</span><span aria-hidden="true">▾</span></button>
         <div class="menu" id="ecoMenu" hidden></div>
       </div>
-      <span class="tag" id="ecoVer">v—</span><span class="cnt" id="ecoCount"></span>
+      <div class="eco-info"><span class="tag" id="ecoVer">v—</span><span class="cnt" id="ecoCount"></span></div>
     </div>
     <div class="top-actions">
       <button class="tbtn conn-pill" id="btnConn" data-st="idle" title="Conexão com o modelo"><span class="dot"></span><span id="connLabel">Simulação</span></button>
@@ -39,7 +39,7 @@
           <button data-act="telemetry">Exportar telemetria .json<small>Chamadas, eventos e tarefas da última execução</small></button>
         </div>
       </div>
-      <input type="file" id="fileImport" multiple accept=".zip,.md,.yaml,.yml,.txt" hidden>
+      <input type="file" id="fileImport" multiple accept=".zip,.md,.yaml,.yml,.txt,.csv" hidden>
       <button class="tbtn" id="btnTheme" aria-label="Alternar tema claro e escuro" title="Alternar tema"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
     </div>
   </header>

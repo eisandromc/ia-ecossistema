@@ -127,8 +127,7 @@ function validate() {
     if (t.includes('{{')) E(n.id, 'há campos {{…}} por preencher');
     if (t.length > 7500) W(n.id, `${fmtN(t.length)} caracteres (acima de 7.500)`);
     if (n.tipo === 'rag') {
-      const fm = parseFM(t) || {};
-      const f = fm.fontes || [];
+      const f = fontesDoRag(n);
       if (!f.length) (t.includes('Corpus autorizado') ? W : E)(n.id, 'base RAG sem fontes');
       f.forEach((x) => {
         if (S.files[x] == null) E(n.id, 'fonte não encontrada: ' + x);
