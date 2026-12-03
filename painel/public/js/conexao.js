@@ -5,7 +5,7 @@ const SIM = { provider: 'sim', model: '' };
 const NIVEIS_LLM = ['dominio', 'orquestrador', 'multiagentes', 'workflow', 'agente', 'subagente', 'fabrica'];
 const CHAVE_ESCOLHAS = 'painel.modelos';
 const LLM = { provedores: [], padrao: '', niveis: {}, maxTokens: 0, envExiste: true };
-// Sobreposições da aba Conexão e do inspetor. Ficam no navegador; o .env não muda.
+// Sobreposições das Configurações e do inspetor. Ficam no navegador; o .env não muda.
 const ESCOLHA = (() => {
   try {
     const j = JSON.parse(store.get(CHAVE_ESCOLHAS) || '{}');
@@ -26,7 +26,7 @@ function parseAlvo(v) {
 }
 const valorAlvo = (a) => (a.provider === 'sim' ? 'sim' : `${a.provider}:${a.model}`);
 const provedorDe = (id) => LLM.provedores.find((p) => p.id === id);
-// Com chave no .env, a conexão ainda pode ser desligada pelo interruptor da aba Conexão.
+// Com chave no .env, a conexão ainda pode ser desligada pelo interruptor das Configurações.
 const provedorLigado = (p) => !!p?.configurado && !ESCOLHA.desligados[p.id];
 // ok: tem chave e está conectado. warn: tem chave, mas não conectou ou foi desligado. off: sem chave.
 function statusProvedor(p) {
@@ -68,10 +68,10 @@ function resolver(id) {
   const proprio = parseAlvo(ESCOLHA.no[id]);
   return alvoValido(proprio) ? proprio : herdado(nivelDe(id));
 }
-const rotuloAlvo = (a) => (a.provider === 'sim' ? '🎭 Simulação' : `🧠 ${a.model}`);
+const rotuloAlvo = (a) => (a.provider === 'sim' ? 'Simulação' : a.model);
 const fazChamada = (n) => NIVEIS_LLM.includes(n.tipo);
 function rotuloNo(n) {
-  return fazChamada(n) ? clip(rotuloAlvo(resolver(n.id)), 24) : '📎 é consultado';
+  return fazChamada(n) ? clip(rotuloAlvo(resolver(n.id)), 26) : 'consultado';
 }
 
 function opcoesModelo(selecionado, primeira) {
@@ -89,7 +89,7 @@ function opcoesModelo(selecionado, primeira) {
     })
     .join('');
   const inicial = primeira ? `<option value=""${selecionado ? '' : ' selected'}>${esc(primeira)}</option>` : '';
-  return `${inicial}<option value="sim"${selecionado === 'sim' ? ' selected' : ''}>🎭 Simulação (sem custo)</option>${grupos}`;
+  return `${inicial}<option value="sim"${selecionado === 'sim' ? ' selected' : ''}>Simulação (sem custo)</option>${grupos}`;
 }
 
 async function carregarProvedores(atualizar) {
@@ -106,6 +106,7 @@ function renderConnPill() {
   const reais = usados.filter((v) => v !== 'sim');
   const b = $('#btnConn');
   b.dataset.st = reais.length ? 'ok' : 'idle';
+  $('#connLogo').innerHTML = logosDe(reais.length ? reais : ['sim'], 16);
   $('#connLabel').textContent = !reais.length
     ? 'Simulação'
     : reais.length === 1
@@ -113,12 +114,15 @@ function renderConnPill() {
       : `${reais.length} modelos`;
   renderModoEnvio();
 }
+// Até três logotipos, um por provedor em uso.
+const logosDe = (valores, px) => [...new Set(valores.map(provedorDoAlvo))].slice(0, 3).map((p) => logoLLM(p, px)).join('');
 // Mostra, ao lado do prompt, quem vai responder e se isso gera custo.
 function renderModoEnvio() {
   const usados = [...modelosEmUso()];
   const sel = $('#modoEscolha');
   sel.innerHTML = opcoesModelo(usados.length === 1 ? usados[0] : '', usados.length > 1 ? `${usados.length} modelos, por nível` : '');
   const custo = usados.some((v) => v !== 'sim');
+  $('#modoLogo').innerHTML = logosDe(usados.length ? usados : ['sim'], 16);
   const chip = $('#modoCusto');
   chip.className = `chip ${custo ? 'warn' : ''}`;
   chip.textContent = custo ? 'gera custo' : 'sem custo';
@@ -149,7 +153,7 @@ function casaFiltro(p, m) {
 function linhaModelo(p, m) {
   const v = `${p.id}:${m}`;
   const st = statusModelo(p, m);
-  return `<label class="mdl"><span class="mdl-n" title="${esc(m)}">${esc(m)}</span><span class="chip ${st.chip}" title="${esc(st.dica)}">${st.texto}</span><input type="checkbox" role="switch" class="sw" data-ativo="${esc(v)}" aria-label="Ativar ${esc(m)}"${modeloAtivo(v) ? ' checked' : ''}${provedorLigado(p) ? '' : ' disabled'}></label>`;
+  return `<label class="mdl">${logoLLM(p.id, 14)}<span class="mdl-n" title="${esc(m)}">${esc(m)}</span><span class="chip ${st.chip}" title="${esc(st.dica)}">${st.texto}</span><input type="checkbox" role="switch" class="sw" data-ativo="${esc(v)}" aria-label="Ativar ${esc(m)}"${modeloAtivo(v) ? ' checked' : ''}${provedorLigado(p) ? '' : ' disabled'}></label>`;
 }
 function grupoProvedor(p) {
   const todos = modelosDe(p);
@@ -173,7 +177,7 @@ function grupoProvedor(p) {
   const aberto = !!VISTA.dobras[p.id];
   const dicaDot = { ok: 'Conectado', warn: 'Tem chave, mas não está conectado', off: 'Sem chave e sem conexão' }[st];
   const interruptor = `<input type="checkbox" role="switch" class="sw" data-conexao="${esc(p.id)}" aria-label="Ligar a conexão com ${esc(p.nome)}" title="${ligado ? 'Desligar' : 'Ligar'} a conexão"${ligado ? ' checked' : ''}${p.configurado ? '' : ' disabled'}>`;
-  return `<details class="pvm" data-pvm="${esc(p.id)}"${aberto ? ' open' : ''}><summary class="pv" data-st="${st}" data-pv="${esc(p.id)}"><span class="seta" aria-hidden="true">▸</span><span class="dot" title="${dicaDot}"></span><div class="pv-t"><b>${esc(p.nome)}</b><small>${detalhe}</small><div class="pv-out"></div></div>${p.configurado ? `<button class="btn sm" data-testar="${esc(p.id)}"${ligado ? '' : ' disabled'}>Testar</button>` : ''}${interruptor}</summary><div class="mdls">${lista.map((m) => linhaModelo(p, m)).join('') || `<p class="hint-txt">${vazio}</p>`}</div></details>`;
+  return `<details class="pvm" data-pvm="${esc(p.id)}"${aberto ? ' open' : ''}><summary class="pv" data-st="${st}" data-pv="${esc(p.id)}"><span class="seta" aria-hidden="true">▸</span><span class="dot" title="${dicaDot}"></span>${marcaProvedor(p.id)}<div class="pv-t"><b>${esc(p.nome)}</b><small>${detalhe}</small><div class="pv-out"></div></div>${p.configurado ? `<button class="btn sm" data-testar="${esc(p.id)}"${ligado ? '' : ' disabled'}>Testar</button>` : ''}${interruptor}</summary><div class="mdls">${lista.map((m) => linhaModelo(p, m)).join('') || `<p class="hint-txt">${vazio}</p>`}</div></details>`;
 }
 function renderModelos() {
   const pares = LLM.provedores.flatMap((p) => modelosDe(p).map((m) => [p, m]));
@@ -191,12 +195,12 @@ function renderConn() {
   const conectados = prontos.filter((p) => p.online);
   const tudoSimulado = conectados.length && NIVEIS_LLM.every((t) => herdado(t).provider === 'sim');
   const linhas = NIVEIS_LLM.map((t) => {
-    const info = t === 'fabrica' ? { label: 'Fábrica', ava: '🏭' } : TYPES[t];
+    const info = t === 'fabrica' ? { label: 'Fábrica' } : TYPES[t];
     const pai = herdado(t);
     const sel = ESCOLHA.nivel[t] || '';
     const invalido = sel && !alvoValido(parseAlvo(sel));
     const padrao = alvoValido(parseAlvo(LLM.niveis[t])) ? parseAlvo(LLM.niveis[t]) : alvoPadrao();
-    return `<label class="nv"><span>${info.ava} ${info.label}</span><select data-nivel="${t}"${invalido ? ' class="bad"' : ''}>${opcoesModelo(sel, `Padrão: ${valorAlvo(padrao)}`.replace(': sim', ': Simulação'))}</select></label>${invalido ? `<p class="hint-txt bad">Modelo desativado ou sem conexão: usando ${esc(rotuloAlvo(pai))}.</p>` : ''}`;
+    return `<label class="nv"><span>${forma(t, 13)} ${info.label}</span><span class="sel-logo">${logoLLM(provedorDoAlvo(sel && !invalido ? sel : pai), 15)}<select data-nivel="${t}"${invalido ? ' class="bad"' : ''}>${opcoesModelo(sel, `Padrão: ${valorAlvo(padrao)}`.replace(': sim', ': Simulação'))}</select></span></label>${invalido ? `<p class="hint-txt bad">Modelo desativado ou sem conexão: usando ${esc(rotuloAlvo(pai))}.</p>` : ''}`;
   }).join('');
   const filtros = [
     ['todos', 'Todos'],
@@ -214,7 +218,6 @@ function renderConn() {
     ${comChave.length && !prontos.length ? '<div class="note warn">Todas as conexões estão desligadas. O painel segue em <b>Simulação</b>.</div>' : ''}
     ${tudoSimulado ? `<div class="note warn"><b>${esc(conectados.map((p) => p.nome).join(', '))}</b>: conectado, mas nenhum modelo ativado. O painel segue em Simulação até você ligar um modelo abaixo.</div>` : ''}
     <div class="rel"><h4>Modelos</h4><small class="hint-txt" id="mdlResumo"></small>
-      <div class="eco-dir"><label class="fld" for="ecoDir">Ecossistema</label><div class="eco-row"><select id="ecoDir"${ECO.diretorios.length ? '' : ' disabled'}>${ECO.diretorios.map((d) => `<option value="${esc(d)}"${d === ECO.selecionado ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select><button class="btn" id="btnCarregarEco"${ECO.diretorios.length ? '' : ' disabled'}>Carregar</button></div></div>
       <div class="seg" role="group" aria-label="Filtrar modelos">${filtros.map(([k, t]) => `<button data-filtro="${k}" aria-pressed="${VISTA.filtro === k}">${t}</button>`).join('')}</div>
       <div class="pvs" id="pvLista"></div>
     </div>
@@ -266,26 +269,26 @@ function pacoteDaConta(l) {
   return pacote;
 }
 function abrirDaConta(leitura) {
-  if (emExecucao() || (S.nodes.length && retrato() !== baseDisco)) return false;
+  if (emExecucao() || (S.nodes.length && temAlteracoes())) return false;
   if (!loadPackage(normalizeFiles(pacoteDaConta(leitura)))) return false;
-  baseDisco = retrato();
+  baseDisco = exportFiles();
   renderConnPill();
   novaConversa();
   return true;
 }
 function linhaLeitura(l) {
-  const nome = `<b>${esc(l.provedorNome)}</b>`;
+  const nome = `${logoLLM(l.provedor, 14)} <b>${esc(l.provedorNome)}</b>`;
   const avisos = l.avisos.length ? ` Atenção, leitura incompleta: ${esc(l.avisos.join('; '))}.` : '';
   if (!l.suportado) return `${nome}: este provedor só expõe modelos, sem recursos publicados.`;
   if (!l.total) return `${nome}: conta conectada, ${l.inventario ? 'mas o que está nela não forma um ecossistema' : 'sem nada publicado'}.${avisos}`;
-  const partes = l.tipos.map((t) => `<span class="nw">${TYPES[t.tipo].ava} ${esc(TYPES[t.tipo].label)} (${t.elementos.length})</span>`);
+  const partes = l.tipos.map((t) => `<span class="nw">${forma(t.tipo, 13)} ${esc(TYPES[t.tipo].label)} (${t.elementos.length})</span>`);
   const fora = l.fora.length ? ` ${l.fora.length} item(ns) da conta ficaram de fora.` : '';
   const inventados = l.inventados.length ? ` ${l.inventados.length} citado(s) pelo modelo não existem na conta e foram descartados.` : '';
   return `<b>${esc(l.nome)}</b>, lido de ${esc(l.provedorNome)} por ${esc(l.modelo)}: ${partes.join(' · ')}.${fora}${inventados}${avisos}`;
 }
 // Depois de um teste aprovado, a estrutura vem da conta do provedor, não dos arquivos locais.
 async function lerEcossistemaDaConta(alvos) {
-  mostrarLeitura('', '<span class="status-line"><span class="spin"></span>Lendo o ecossistema na conta…</span>');
+  mostrarLeitura('', `<span class="status-line">${loaderHtml('', 18)}Lendo o ecossistema na conta…</span>`);
   const linhas = [];
   let melhor = null;
   for (const alvo of alvos) {
@@ -316,7 +319,7 @@ async function testarProvedor(id) {
     out.innerHTML = `<span class="chip crit">Sem modelo</span> defina ${esc(id.toUpperCase())}_MODELOS no .env`;
     return null;
   }
-  out.innerHTML = '<span class="status-line"><span class="spin"></span>Testando…</span>';
+  out.innerHTML = `<span class="status-line">${loaderHtml('', 18)}Testando…</span>`;
   const t0 = performance.now();
   try {
     const r = await callProvider({
@@ -340,7 +343,6 @@ $('#paneconn').addEventListener('click', async (e) => {
     if (alvo) await lerEcossistemaDaConta([alvo]);
     return;
   }
-  if (e.target.id === 'btnCarregarEco') return carregarEcossistema(e.target);
   const filtro = e.target.closest('[data-filtro]');
   if (filtro) {
     VISTA.filtro = filtro.dataset.filtro;
@@ -385,10 +387,6 @@ $('#paneconn').addEventListener(
   true,
 );
 $('#paneconn').addEventListener('change', (e) => {
-  if (e.target.id === 'ecoDir') {
-    ECO.selecionado = e.target.value;
-    return;
-  }
   const { ativo, conexao } = e.target.dataset;
   if (ativo || conexao) {
     // Trocar de modelo no meio de uma execução mudaria quem responde às próximas chamadas.
@@ -415,7 +413,7 @@ $('#paneconn').addEventListener('change', (e) => {
   renderConn();
   aoMudarModelos();
 });
-$('#btnConn').onclick = () => rtab('conn');
+$('#btnConn').onclick = () => abrirConfig('conexoes');
 
 async function callProvider({ provider, model, system, user, signal }) {
   let r;

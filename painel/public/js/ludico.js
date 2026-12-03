@@ -8,48 +8,10 @@ const nomeDe = (id) => {
   return n ? n.nome : id;
 };
 const avaDe = (id) => {
-  if (!id) return '🙋';
-  if (id === 'fabrica') return '🏭';
+  if (!id) return forma('voce', 14);
+  if (id === 'fabrica') return forma('fabrica', 14);
   const n = byId(id);
-  return n ? TYPES[n.tipo].ava : '🧭';
-};
-
-const Lud = {
-  // Cada evento do motor vira uma frase em linguagem simples.
-  aoEvento(e) {
-    const de = `<b>${esc(nomeDe(e.from))}</b>`,
-      para = `<b>${esc(nomeDe(e.to))}</b>`;
-    if (e.type === 'handoff') {
-      this.narrar('✉️', `${de} entregou um envelope para ${para}: ${esc(clip(e.text, 90))}`);
-    } else if (e.type === 'retorno') {
-      this.narrar('✅', `${de} devolveu o resultado para ${para}.`);
-    } else if (e.type === 'consulta') {
-      this.narrar('🔎', `${de} consultou ${para}: ${esc(e.text)}.`);
-    } else if (e.type === 'portao') {
-      this.narrar('🚧', `Portão! A execução parou e espera sua aprovação no painel à direita.`);
-    } else if (e.type === 'erro') {
-      this.narrar('⚠️', esc(clip(e.text, 140)));
-    } else if (e.type === 'info' && e.from) {
-      this.narrar(avaDe(e.from), `${de}: ${esc(clip(e.text, 110))}`);
-    }
-  },
-  narrar(ava, html) {
-    $('#narAva').textContent = ava;
-    $('#narTxt').innerHTML = html;
-  },
-  narrarBoasVindas() {
-    this.narrar(
-      '🧭',
-      `Clique no <b>+</b> do domínio para ver quem ele chama, ou assista à <b>Demonstração</b>, sem custo.`,
-    );
-  },
-  aoTerminar(r) {
-    if (r.status === 'ok') {
-      this.narrar('✅', `Concluída: <b>${r.calls.length} chamada(s)</b> em ${fmtMs(r.t1)}. Clique na linha do tempo para abrir qualquer chamada.`);
-    } else if (r.status === 'stopped') {
-      this.narrar('⏹️', 'Execução interrompida.');
-    }
-  },
+  return forma(n ? n.tipo : 'agente', 14);
 };
 
 /* ---------- ritmo: velocidade e passo a passo ---------- */
@@ -58,7 +20,7 @@ function passo(texto) {
   if (!r || !$('#optStep').checked) return Promise.resolve();
   // Com a execução já parada, o aviso de abort não dispara de novo e a promessa ficaria presa.
   if (r.abort.signal.aborted) return Promise.reject(abortErr());
-  Lud.narrar('⏸️', `<b>Próximo:</b> ${esc(texto)}`);
+  $('#btnNext').title = `Próximo: ${texto}. Atalho: barra de espaço`;
   $('#btnNext').hidden = false;
   return new Promise((ok, falha) => {
     const item = { ok };

@@ -158,8 +158,8 @@ function rastreioHtml(r) {
   const n = x.agentes.length;
   const origem = !x.simuladas ? `${x.reais} chamada(s) ao LLM` : x.reais ? `${x.reais} ao LLM e ${x.simuladas} em Simulação` : `${x.simuladas} em Simulação, sem LLM`;
   const faltas = x.faltaram.length ? `<div class="note warn">Sem resposta: ${esc(x.faltaram.map((a) => a.nome).join(', '))}.</div>` : '';
-  const mistura = x.reais && x.simuladas ? '<div class="note warn">Parte desta execução rodou em Simulação: confira o modelo por nível na aba Conexão.</div>' : '';
-  const lista = x.agentes.map((a) => `<li>${esc(a.nome)}: ${a.chamadas} chamada(s)${a.modelos.length ? `, ${esc(a.modelos.join(', ').replace(/^sim$/, 'Simulação'))}` : ''}</li>`).join('');
+  const mistura = x.reais && x.simuladas ? '<div class="note warn">Parte desta execução rodou em Simulação: confira o modelo por nível em Configurações.</div>' : '';
+  const lista = x.agentes.map((a) => `<li>${esc(a.nome)}: ${a.chamadas} chamada(s)${a.modelos.length ? `, ${a.modelos.map((v) => comLogo(v, v === 'sim' ? 'Simulação' : parseAlvo(v).model)).join(' ')}` : ''}</li>`).join('');
   return `${faltas}${mistura}<details class="rastro"><summary>Passou por ${n} agente${n === 1 ? '' : 's'} · ${origem}${x.final ? ' · prompt final executado' : ''}</summary><ul>${lista || '<li>Nenhum agente acionado.</li>'}</ul></details>`;
 }
 // Agente com subagentes entrega na chamada "agent" quando não delega; a que só delega não é entrega.

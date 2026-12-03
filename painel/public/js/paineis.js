@@ -7,18 +7,18 @@ function renderAll() {
   renderInspector();
   renderTelemetry();
 }
+let ISS = [];
+let ERROS = new Set();
 function renderSide() {
   $('#ecoName').textContent = S.meta.nome || 'Ecossistema';
   $('#ecoVer').textContent = 'v' + (S.meta.versao || '1.0.0');
-  const c = {};
-  S.nodes.forEach((n) => (c[n.tipo] = (c[n.tipo] || 0) + 1));
-  const tipos = TYPE_ORDER.filter((t) => c[t]).map((t) => {
-    const nome = c[t] === 1 ? TYPES[t].label : TYPES[t].plural;
-    return `${c[t]} ${t === 'rag' ? nome : nome.toLowerCase()}`;
-  });
-  $('#ecoCount').textContent = [`${S.nodes.length} recursos`, ...tipos].join(' · ');
+  // A quantidade de cada tipo aparece na legenda, ao lado.
+  $('#ecoCount').textContent = `${S.nodes.length} ${S.nodes.length === 1 ? 'recurso' : 'recursos'}`;
   renderTree();
-  const iss = validate();
+  const iss = (ISS = validate());
+  ERROS = new Set(iss.filter((i) => i.sev === 'e').map((i) => i.id));
+  gN.querySelectorAll('.node').forEach((el) => el.classList.toggle('com-erro', ERROS.has(el.dataset.id)));
+  renderPaleta();
   const ne = iss.filter((i) => i.sev === 'e').length,
     nw = iss.length - ne;
   const b = $('#valBadge');
@@ -28,6 +28,9 @@ function renderSide() {
   const html = iss.length ? gruposValidacao(iss) : '<p class="val-ok">Nenhum problema: ids, ligações, seções e fontes conferem.</p>';
   // Refazer a lista fecharia os grupos que a pessoa abriu.
   if (html !== ultimaValidacao) $('#valList').innerHTML = ultimaValidacao = html;
+  renderEstadoSalvo();
+  if ($('#elCorpo')) renderElementos();
+  renderEscolhaBiblioteca();
 }
 let ultimaValidacao = '';
 // Agrupa pela mensagem, com os erros primeiro: dezenas de linhas iguais escondem o que importa.
@@ -47,7 +50,7 @@ function gruposValidacao(iss) {
 }
 function itemHtml(n) {
   const t = TYPES[n.tipo];
-  return `<button class="res-item${S.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}"${S.nstate[n.id] ? ` data-state="${S.nstate[n.id]}"` : ''} title="${esc(t.papel)}"><span class="ava">${t.ava}</span><span class="nm">${esc(n.nome)}</span><span class="sdot"></span></button>`;
+  return `<button class="res-item${S.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}"${S.nstate[n.id] ? ` data-state="${S.nstate[n.id]}"` : ''} title="${esc(t.papel)}"><span class="ava" style="--c:${tcolor(n.tipo)}">${forma(n.tipo, 14)}</span><span class="nm">${esc(n.nome)}</span><span class="sdot"></span></button>`;
 }
 // Árvore a partir da raiz: mostra só o que já foi expandido, como o grafo.
 function treeHtml(id, nivel, caminho) {
@@ -105,7 +108,7 @@ $('#search').addEventListener('input', renderTree);
 function rtab(name, revelar = name !== 'insp') {
   if (revelar) mostrarPainel('dir');
   $$('[data-rtab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rtab === name)));
-  ['prompt', 'ent', 'insp', 'conn'].forEach((p) => ($('#pane' + p).hidden = p !== name));
+  ['prompt', 'ent', 'insp'].forEach((p) => ($('#pane' + p).hidden = p !== name));
   renderEntregaveis();
 }
 $$('[data-rtab]').forEach((b) => b.addEventListener('click', () => rtab(b.dataset.rtab)));
@@ -124,12 +127,9 @@ function nodeStats(id) {
 function renderInspector() {
   const el = $('#paneinsp');
   const n = byId(S.sel);
-  // O inspetor é redesenhado ao fim de cada execução: não pode levar junto o texto em edição.
-  const ed = $('#editor');
-  const rascunho = n && ed && ed.dataset.id === n.id && ed.value !== ed.defaultValue ? ed.value : null;
   confirmDel = false;
   if (!n) {
-    el.innerHTML = `<p class="hint-txt">Selecione um recurso no grafo ou na árvore para ver o papel, o modelo, o arquivo e a telemetria dele.</p><div class="note">No canvas: o <b>+</b> expande o que está abaixo, arrastar move os cartões e rolar aproxima. Com o foco em um cartão, as setas → e ← expandem e recolhem. <b>Ligar</b> cria uma chamada nova; o painel bloqueia ligações que a matriz de chamadas não permite.</div>`;
+    el.innerHTML = `<p class="hint-txt">Selecione um recurso no grafo ou na árvore para ver o papel, o modelo, o arquivo e a telemetria dele.</p><div class="note">No canvas: o <b>+</b> expande o que está abaixo, arrastar move os cartões e rolar aproxima. Com o foco em um cartão, as setas → e ← expandem e recolhem. O painel bloqueia ligações que a matriz de chamadas não permite. Para criar um elemento, arraste um componente da barra ao lado do mapa. Para ligar, puxe a bolinha da lateral do cartão até outro. Clique duplo abre o formulário.</div>`;
     return;
   }
   const st = nodeStats(n.id);
@@ -138,16 +138,14 @@ function renderInspector() {
     const m = byId(id);
     return `<span class="rchip" data-go="${esc(id)}"><span class="bdg" style="--c:${m ? tcolor(m.tipo) : 'var(--crit)'}">${m ? TYPES[m.tipo].abbr : '??'}</span>${esc(id)}${rm ? `<button class="x" data-rm="${esc(id)}" aria-label="Remover ligação com ${esc(id)}">×</button>` : ''}</span>`;
   };
-  el.innerHTML = `<div class="insp-h"><span class="ava-g" style="--c:${tcolor(n.tipo)}">${TYPES[n.tipo].ava}</span><div style="min-width:0"><h3>${esc(n.nome)}</h3><div class="id">${esc(n.id)}</div></div></div>
+  el.innerHTML = `<div class="insp-h"><span class="ava-g" style="--c:${tcolor(n.tipo)}">${forma(n.tipo, 22)}</span><div style="min-width:0"><h3>${esc(n.nome)}</h3><div class="id">${esc(n.id)}</div></div></div>
   <p class="papel">${esc(TYPES[n.tipo].papel)}</p>
-  ${fazChamada(n) ? `<label class="fld">Modelo deste recurso<select id="noModelo">${opcoesModelo(ESCOLHA.no[n.id] || '', `Herdar do nível: ${valorAlvo(herdado(n.tipo)).replace(/^sim$/, 'Simulação')}`)}</select></label>` : '<p class="hint-txt">Este recurso não chama o modelo: o conteúdo dele entra no contexto de quem o consulta.</p>'}
+  ${fazChamada(n) ? `<label class="fld">Modelo deste recurso<span class="sel-logo"><span id="noLogo">${logoLLM(provedorDoAlvo(resolver(n.id)), 16)}</span><select id="noModelo">${opcoesModelo(ESCOLHA.no[n.id] || '', `Herdar do nível: ${valorAlvo(herdado(n.tipo)).replace(/^sim$/, 'Simulação')}`)}</select></span></label>` : '<p class="hint-txt">Este recurso não chama o modelo: o conteúdo dele entra no contexto de quem o consulta.</p>'}
   <dl class="meta"><dt>Tipo</dt><dd>${TYPES[n.tipo].label}</dd><dt>Arquivo</dt><dd>${esc(n.arquivo)}</dd><dt>Pode chamar</dt><dd>${CAN_USE[n.tipo].map((t) => TYPES[t].plural).join(', ') || 'ninguém (é consultado)'}</dd></dl>
   <div class="rel"><h4>Usa (${n.usa.length})</h4><div class="chips">${n.usa.map((u) => chip(u, true)).join('') || '<span class="hint-txt">Nenhuma ligação.</span>'}</div></div>
   <div class="rel"><h4>Usado por (${users.length})</h4><div class="chips">${users.map((u) => chip(u.id, false)).join('') || '<span class="hint-txt">Ninguém.</span>'}</div></div>
   <div class="stats"><div><div class="l">Chamadas</div><div class="v">${st.n}</div></div><div><div class="l">Latência média</div><div class="v">${fmtMs(st.lat)}</div></div><div><div class="l">Tokens</div><div class="v">${st.est && st.tok ? '≈' : ''}${fmtN(st.tok)}</div></div></div>
-  <label class="fld">Arquivo do recurso<textarea id="editor" data-id="${esc(n.id)}" spellcheck="false">${esc(S.files[n.arquivo] ?? '')}</textarea></label>
-  <div class="row-btns"><button class="btn primary" id="btnSave">Salvar arquivo</button>${['dominio', 'orquestrador', 'workflow', 'agente', 'multiagentes', 'subagente'].includes(n.tipo) ? '<button class="btn" id="btnRunHere">Executar a partir daqui</button>' : ''}<button class="btn danger" id="btnDel">Excluir recurso</button></div>`;
-  if (rascunho != null) $('#editor').value = rascunho;
+  <div class="row-btns"><button class="btn primary" id="btnFormulario">Editar</button><button class="btn" id="btnDup">Duplicar</button>${['dominio', 'orquestrador', 'workflow', 'agente', 'multiagentes', 'subagente'].includes(n.tipo) ? '<button class="btn" id="btnRunHere">Executar a partir daqui</button>' : ''}<button class="btn danger" id="btnDel">Excluir recurso</button></div>`;
   el.querySelectorAll('[data-go]').forEach((c) =>
     c.addEventListener('click', (e) => {
       if (e.target.closest('[data-rm]')) return;
@@ -167,22 +165,10 @@ function renderInspector() {
       else delete ESCOLHA.no[n.id];
       salvarEscolha();
       aoMudarModelos();
+      $('#noLogo').innerHTML = logoLLM(provedorDoAlvo(resolver(n.id)), 16);
     };
-  $('#btnSave').onclick = () => {
-    if (travado()) return;
-    const txt = $('#editor').value;
-    S.files[n.arquivo] = txt;
-    S.sujo = true;
-    const fm = parseFM(txt);
-    if (fm) {
-      if (fm.nome) n.nome = String(fm.nome);
-      if (Array.isArray(fm.usa) && n.tipo !== 'skill') n.usa = listaDe(fm.usa);
-    }
-    renderGraph();
-    renderSide();
-    renderInspector();
-    toast('Arquivo salvo no ecossistema aberto. Exporte o .zip para guardar.', 'ok');
-  };
+  $('#btnFormulario').onclick = () => abrirEditor(n.id);
+  $('#btnDup').onclick = () => duplicarElemento(n.id);
   const rh = $('#btnRunHere');
   if (rh)
     rh.onclick = () => {
@@ -204,7 +190,9 @@ function renderInspector() {
 }
 
 /* adicionar recurso */
-$('#btnAdd').onclick = () => {
+$('#btnAdd').onclick = () => abrirNovoElemento();
+function abrirNovoElemento(tipoInicial) {
+  if (travado()) return;
   const m = $('#modal');
   m.hidden = false;
   const parents = () => {
@@ -212,16 +200,12 @@ $('#btnAdd').onclick = () => {
     return S.nodes.filter((n) => CAN_USE[n.tipo].includes(t));
   };
   m.innerHTML = `<form class="box" id="addForm"><h3>Adicionar recurso</h3>
-   <label class="fld">Tipo<select id="mTipo">${TYPE_ORDER.filter(
-     (t) => t !== 'dominio' || !S.nodes.some((n) => n.tipo === 'dominio'),
-   )
-     .map((t) => `<option value="${t}">${TYPES[t].label}</option>`)
-     .join('')}</select></label>
+   <label class="fld">Tipo<select id="mTipo">${TYPE_ORDER.map((t) => `<option value="${t}"${t === tipoInicial ? ' selected' : ''}>${TYPES[t].label}</option>`).join('')}</select></label>
    <label class="fld">Nome<input type="text" id="mNome" placeholder="Ex.: Analista de Contratos" required></label>
    <label class="fld">Id<input type="text" id="mId" class="mono" required></label>
    <label class="fld">Quem vai chamar este recurso<select id="mPai"></select></label>
-   <p class="hint-txt">O arquivo nasce do modelo do tipo, com os campos {{…}} para preencher. A validação mostra o que falta.</p>
-   <div class="row-btns" style="justify-content:flex-end"><button type="button" class="btn" id="mCancel">Cancelar</button><button class="btn primary">Criar recurso</button></div></form>`;
+   <p class="hint-txt">O arquivo nasce do modelo do tipo, com os campos {{…}} para preencher. Depois de criar, o formulário abre com o conteúdo.</p>
+   <div class="row-btns" style="justify-content:flex-end"><button type="button" class="btn" id="mCancel">Cancelar</button><button class="btn primary">Criar e editar</button></div></form>`;
   const sync = () => {
     const t = $('#mTipo').value;
     $('#mId').value = TYPES[t].p + '.' + (slugify($('#mNome').value) || 'novo');
@@ -244,7 +228,7 @@ $('#btnAdd').onclick = () => {
     const t = $('#mTipo').value,
       id = $('#mId').value.trim(),
       nome = $('#mNome').value.trim();
-    if (!/^[a-z]+\.[a-z0-9]+(-[a-z0-9]+)*$/.test(id) || id.split('.')[0] !== TYPES[t].p)
+    if (!ID_RE.test(id) || id.split('.')[0] !== TYPES[t].p)
       return toast(
         `O id precisa começar com "${TYPES[t].p}." e usar letras minúsculas, números e hífens.`,
         'crit',
@@ -256,35 +240,47 @@ $('#btnAdd').onclick = () => {
     renderAll();
     select(id);
     centerOn(id);
-    rtab('insp');
-    toast(`${id} criado. Preencha o arquivo no inspetor.`, 'ok');
+    abrirEditor(id);
+    salvarAoCriar();
   };
-};
+}
+// Texto digitado em um modal não some com um clique fora ou com o Esc.
+function fecharModal() {
+  const m = $('#modal');
+  if (m.hidden) return;
+  if ($('#modal .box[data-rascunho]') && !confirm('Descartar o que foi preenchido?')) return;
+  concluirModal();
+}
+// Ao sair de um formulário aberto pela lista de elementos, a lista volta.
+function concluirModal() {
+  $('#modal').hidden = true;
+  if (EL.voltar) abrirElementos();
+  else if (BIB.voltar) abrirBiblioteca();
+}
+$('#modal').addEventListener('input', (e) => {
+  const box = e.target.closest('.box');
+  if (box && !('semRascunho' in box.dataset)) box.dataset.rascunho = '1';
+});
 $('#modal').addEventListener('click', (e) => {
-  if (e.target.id === 'modal') e.target.hidden = true;
+  if (e.target.id === 'modal') fecharModal();
 });
 document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if ($('#modal').hidden) salvarEcossistema();
+  }
   if (e.key === 'Escape') {
-    $('#modal').hidden = true;
-    $('#fileMenu').hidden = true;
-    if (S.link) toggleLink(false);
+    fecharModal();
+    fecharConfig();
+    $$('.menu').forEach((m) => marcarMenu(m, false));
   }
 });
 
 /* ferramentas do canvas */
-function toggleLink(on) {
-  S.link = on;
-  S.linkFrom = null;
-  $('#btnLink').setAttribute('aria-pressed', String(on));
-  $('#linkHint').hidden = !on;
-  $('#linkHint').textContent = 'Clique no recurso de origem.';
-}
-$('#btnLink').onclick = () => toggleLink(!S.link);
-$('#btnLayout').onclick = () => animateLayout(rootId());
+$('#btnLayout').onclick = () => reorganizar();
 $('#btnCollapseAll').onclick = () => collapseAll();
 $('#btnExpandLevel').onclick = () => expandLevel();
 $('#btnExpandAll').onclick = () => expandAll();
-$('#btnFit').onclick = fit;
 $('#zoomIn').onclick = () => zoomBy(1.2);
 $('#zoomOut').onclick = () => zoomBy(1 / 1.2);
 addEventListener('resize', () => {

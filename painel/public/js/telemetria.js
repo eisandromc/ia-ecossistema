@@ -13,7 +13,6 @@ function ev(type, from, to, text) {
   r.events.push(e);
   if (ttab === 'ev') appendEv(e);
   $('#nEv').textContent = r.events.length;
-  Lud.aoEvento(e);
 }
 const EVK = {
   handoff: 'HANDOFF',
@@ -87,7 +86,7 @@ function renderTBody() {
             const cs = r.calls.filter((c) => c.node === id && c.end != null);
             const n = byId(id);
             const tot = cs.reduce((s, c) => s + c.end - c.start, 0);
-            return `<tr><td><span class="bdg" style="--c:${n ? tcolor(n.tipo) : 'var(--ink-3)'}">${n ? TYPES[n.tipo].abbr : 'FAB'}</span> <span class="mono">${esc(id)}</span></td><td class="mono">${esc([...new Set(cs.map(rotuloAlvo))].join(', ') || '—')}</td><td class="num">${cs.length}</td><td class="num">${fmtN(cs.reduce((s, c) => s + c.tin, 0))}</td><td class="num">${fmtN(cs.reduce((s, c) => s + c.tout, 0))}</td><td class="num">${fmtMs(cs.length ? tot / cs.length : null)}</td><td class="num">${fmtMs(tot)}</td></tr>`;
+            return `<tr><td><span class="bdg" style="--c:${n ? tcolor(n.tipo) : 'var(--ink-3)'}">${n ? TYPES[n.tipo].abbr : 'FAB'}</span> <span class="mono">${esc(id)}</span></td><td class="mono">${[...new Map(cs.map((c) => [rotuloAlvo(c), c])).entries()].map(([t, c]) => comLogo(c, t)).join(' ') || '—'}</td><td class="num">${cs.length}</td><td class="num">${fmtN(cs.reduce((s, c) => s + c.tin, 0))}</td><td class="num">${fmtN(cs.reduce((s, c) => s + c.tout, 0))}</td><td class="num">${fmtMs(cs.length ? tot / cs.length : null)}</td><td class="num">${fmtMs(tot)}</td></tr>`;
           })
           .join('')}</tbody></table>`
       : '<p class="empty">Nenhuma chamada ainda.</p>';
@@ -98,7 +97,7 @@ function renderTBody() {
       ? `<table class="grid hov"><thead><tr><th>#</th><th>Recurso</th><th>Etapa</th><th>Modelo</th><th class="num">Latência</th><th class="num">Tokens</th><th>Status</th></tr></thead><tbody>${r.calls
           .map((c, i) => {
             const fim = c.end ?? now();
-            return `<tr data-c="${i}"><td class="mono">${i + 1}</td><td class="mono">${avaDe(c.node)} ${esc(c.node)}</td><td>${esc(KL[c.kind] || c.kind)}</td><td class="mono">${esc(rotuloAlvo(c))}</td><td class="num">${fmtMs(fim - c.start)}</td><td class="num">${c.est ? '≈' : ''}${fmtN(c.tin + c.tout)}</td><td><span class="chip ${c.end == null ? 'acc' : c.ok ? 'ok' : 'crit'}">${c.end == null ? 'em andamento' : c.ok ? 'ok' : 'falhou'}</span></td></tr>`;
+            return `<tr data-c="${i}"><td class="mono">${i + 1}</td><td class="mono">${avaDe(c.node)} ${esc(c.node)}</td><td>${esc(KL[c.kind] || c.kind)}</td><td class="mono">${comLogo(c, rotuloAlvo(c))}</td><td class="num">${fmtMs(fim - c.start)}</td><td class="num">${c.est ? '≈' : ''}${fmtN(c.tin + c.tout)}</td><td><span class="chip ${c.end == null ? 'acc' : c.ok ? 'ok' : 'crit'}">${c.end == null ? 'em andamento' : c.ok ? 'ok' : 'falhou'}</span></td></tr>`;
           })
           .join('')}</tbody></table>`
       : '<p class="empty">Nenhuma chamada ainda.</p>';
@@ -177,7 +176,7 @@ function abrirChamada(i) {
     ['sys', 'Instruções do sistema', c.system],
   ];
   m.innerHTML = `<div class="box wide"><div class="call-h"><span class="ava-g" style="--c:${byId(c.node) ? tcolor(byId(c.node).tipo) : 'var(--ink-2)'}">${avaDe(c.node)}</span><div style="min-width:0"><h3>${esc(nomeDe(c.node))}</h3><div class="id">${esc(c.node)} · ${esc(KL[c.kind] || c.kind)}</div></div></div>
-    <div class="call-m"><span class="chip acc">${esc(rotuloAlvo(c))}</span><span class="chip">${fmtMs(fim - c.start)}</span><span class="chip">${c.est ? '≈' : ''}${fmtN(c.tin)} → ${fmtN(c.tout)} tokens</span>${c.provider === 'sim' ? '<span class="chip">Resposta simulada</span>' : ''}</div>
+    <div class="call-m"><span class="chip acc">${comLogo(c, rotuloAlvo(c))}</span><span class="chip">${fmtMs(fim - c.start)}</span><span class="chip">${c.est ? '≈' : ''}${fmtN(c.tin)} → ${fmtN(c.tout)} tokens</span>${c.provider === 'sim' ? '<span class="chip">Resposta simulada</span>' : ''}</div>
     <div class="tabs" role="tablist">${abas.map(([k, t], i) => `<button class="tab" role="tab" data-ca="${k}" aria-selected="${i === 0}">${t}</button>`).join('')}</div>
     ${abas.map(([k, , txt], i) => `<pre class="call-b" data-cp="${k}"${i ? ' hidden' : ''}>${esc(txt)}</pre>`).join('')}
     <div class="row-btns" style="justify-content:flex-end"><button class="btn" id="mFechar">Fechar</button></div></div>`;

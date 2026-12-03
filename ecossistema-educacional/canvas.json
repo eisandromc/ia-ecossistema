@@ -1,0 +1,28 @@
+{
+  "posicoes": {
+    "dom.educacao": {
+      "x": -140,
+      "y": -183
+    },
+    "orq.pedagogico": {
+      "x": -650,
+      "y": 26
+    },
+    "orq.gestao-escolar": {
+      "x": 245,
+      "y": -10
+    },
+    "ma.conselho-revisor": {
+      "x": -266,
+      "y": 242
+    },
+    "wf.semana-letiva": {
+      "x": 186,
+      "y": 214
+    },
+    "ag.novo-agente": {
+      "x": -76,
+      "y": 358
+    }
+  }
+}

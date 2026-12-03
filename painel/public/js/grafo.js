@@ -79,11 +79,11 @@ function visibleIds() {
   }
   return vis;
 }
-function refreshTree(origin) {
+function refreshTree(origin, manterVista) {
   S.visible = visibleIds();
   renderTree();
   renderCanvasSub();
-  return animateLayout(origin);
+  return animateLayout(origin, manterVista);
 }
 function expand(id) {
   if (!childrenOf(id).length || (S.expanded.has(id) && !S.foco)) return Promise.resolve();
@@ -228,6 +228,7 @@ function layout() {
     if (r === 5) S.bandAlt = altura;
     y += altura + GY;
   });
+  for (const id of Object.keys(S.pos)) if (S.fixos[id]) S.pos[id] = { ...S.fixos[id] };
 }
 
 /* ---------- grafo ---------- */
@@ -270,12 +271,15 @@ function renderEdges() {
       const t = byId(u);
       if (!t || !S.visible.has(u)) continue;
       const key = `${n.id}>${u}`;
-      const hl = S.sel && (S.sel === n.id || S.sel === u);
-      h += `<path class="edge${TRANS.has(t.tipo) ? ' trans' : ''}${hl ? ' hl' : ''}${S.flow.has(key) ? ' flow' : ''}" data-e="${esc(key)}" d="${edgePath(n.id, u)}" marker-end="url(#${hl ? 'arrA' : 'arr'})"/>`;
+      const hl = S.aresta === key || (S.sel && (S.sel === n.id || S.sel === u));
+      const d = edgePath(n.id, u);
+      h += `<path class="edge${TRANS.has(t.tipo) ? ' trans' : ''}${hl ? ' hl' : ''}${S.flow.has(key) ? ' flow' : ''}" data-e="${esc(key)}" d="${d}" marker-end="url(#${hl ? 'arrA' : 'arr'})"/>`;
+      h += `<path class="toque${TRANS.has(t.tipo) ? ' trans' : ''}" data-toque="${esc(key)}" d="${d}"><title>${esc(n.nome)} usa ${esc(t.nome)}</title></path>`;
     }
   }
   gE.innerHTML = h;
   gE.classList.toggle('sem-consulta', !S.verConsultas && S.visible.size >= GRAFO_GRANDE);
+  renderAcoes();
 }
 function userPoint() {
   const p = S.pos[rootId()];
@@ -283,9 +287,10 @@ function userPoint() {
 }
 function renderBands() {
   const up = userPoint();
-  let h = `<path class="edge you" d="M${up.x} ${up.y + 20} L${up.x} ${up.y + 54}"/><g class="voce" transform="translate(${up.x} ${up.y})"><circle r="20"/><text class="em" y="6">🙋</text><text class="lb" x="28" y="5">Você</text></g>`;
+  let h = `<path class="edge you" d="M${up.x} ${up.y + 20} L${up.x} ${up.y + 54}"/><g class="voce" transform="translate(${up.x} ${up.y})"><circle r="20"/>${formaSvg('voce', -10, -10, 20)}<text class="lb" x="28" y="5">Você</text></g>`;
   const tr = S.nodes.filter((n) => TRANS.has(n.tipo) && S.visible.has(n.id) && S.pos[n.id]);
-  if (tr.length && S.bandY != null) {
+  // A faixa marca a fileira automática: com um cartão movido à mão ela não descreve mais nada.
+  if (tr.length && S.bandY != null && !tr.some((n) => S.fixos[n.id])) {
     const xs = tr.map((n) => S.pos[n.id].x);
     const x0 = Math.min(...xs) - 24,
       x1 = Math.max(...xs) + NW + 24;
@@ -316,16 +321,19 @@ function nodeSvg(n, entrando) {
   const abaixo = 24 + (titulo.length - 1) * TITULO.perto.linha;
   const tituloLonge = linhasDoTitulo(n.nome, 'longe');
   const inicioLonge = Math.round((altura - (tituloLonge.length - 1) * TITULO.longe.linha) / 2 + 6);
-  return `<g class="node${S.sel === n.id ? ' sel' : ''}${entrando ? ' enter' : ''}${apagado ? ' dim' : ''}" data-id="${esc(n.id)}" style="--c:${tcolor(n.tipo)}" transform="translate(${p.x} ${p.y})" tabindex="0" role="button" aria-label="${esc(t.label + ' ' + n.nome + ' (' + n.id + ')')}"${S.nstate[n.id] ? ` data-state="${S.nstate[n.id]}"` : ''}>
+  return `<g class="node${S.processando[n.id] ? ' processando' : ''}${S.sel === n.id ? ' sel' : ''}${entrando ? ' enter' : ''}${apagado ? ' dim' : ''}${ERROS.has(n.id) ? ' com-erro' : ''}" data-id="${esc(n.id)}" style="--c:${tcolor(n.tipo)}" transform="translate(${p.x} ${p.y})" tabindex="0" role="button" aria-label="${esc(t.label + ' ' + n.nome + ' (' + n.id + ')')}"${S.nstate[n.id] ? ` data-state="${S.nstate[n.id]}"` : ''}>
   <title>${esc(t.papel)}</title>
   <rect class="halo" x="-5" y="-5" width="${NW + 10}" height="${altura + 10}" rx="13"/>
   <rect class="card" width="${NW}" height="${altura}" rx="10"/>
-  <rect class="badge" x="10" y="12" width="42" height="42" rx="10"/><text class="ava" x="31" y="40">${t.ava}</text>
+  <rect class="faixa" x="0" y="12" width="3" height="${altura - 24}" rx="1.5"/>
+  <rect class="badge" x="10" y="12" width="42" height="42" rx="11"/>${S.processando[n.id] ? loaderSvg(S.processando[n.id], 31, 33) : formaSvg(n.tipo, 19, 21, 24)}
   ${titulo.map((l, i) => `<text class="nm" x="62" y="${24 + i * TITULO.perto.linha}">${esc(l)}</text>`).join('')}
   <text class="nid" x="62" y="${abaixo + 17}">${esc(clip(n.id, 20))}</text>
-  <text class="nmod" x="62" y="${abaixo + 36}">${esc(rotuloNo(n))}</text>
+  ${fazChamada(n) ? logoLLMSvg(provedorDoAlvo(resolver(n.id)), 62, abaixo + 26, 13) : ''}<text class="nmod" x="${fazChamada(n) ? 79 : 62}" y="${abaixo + 36}">${esc(rotuloNo(n))}</text>
   ${tituloLonge.map((l, i) => `<text class="nl" x="62" y="${inicioLonge + i * TITULO.longe.linha}">${esc(l)}</text>`).join('')}
-  <g class="st" transform="translate(${NW - 16} 16)"><circle r="6.5"/><path d="M-3 0l2 2 4-4"/></g>${expSvg(n)}${b ? bubbleSvg(b) : ''}</g>`;
+  <g class="st" transform="translate(${NW - 16} 16)"><circle r="6.5"/><path d="M-3 0l2 2 4-4"/></g>
+  <g class="sev" transform="translate(${NW - 16} ${altura - 16})"><title>Tem erro na validação</title><circle r="8"/><text y="4">!</text></g>
+  ${CAN_USE[n.tipo].length ? `<g class="porta" data-porta transform="translate(${NW} ${altura / 2})"><title>Puxe até outro cartão para ligar</title><circle class="alvo" r="15"/><circle class="ponto" r="7"/></g>` : ''}${expSvg(n)}${b ? bubbleSvg(b) : ''}</g>`;
 }
 function renderNodes(novos) {
   // Trocar o HTML derruba o foco: quem navega pelo teclado perderia o lugar a cada expansão.
@@ -354,11 +362,11 @@ function renderCanvasSub() {
 }
 function renderLegend() {
   const present = TYPE_ORDER.filter((t) => S.nodes.some((n) => n.tipo === t));
-  $('#legend').innerHTML =
+  $('#legendTipos').innerHTML =
     present
       .map((t) => {
         const qtd = S.nodes.filter((n) => n.tipo === t).length;
-        return `<span title="${esc(TYPES[t].papel)}">${TYPES[t].ava} ${TYPES[t].label} (${qtd})</span>`;
+        return `<span title="${esc(TYPES[t].papel)}">${forma(t, 12)} ${TYPES[t].label} (${qtd})</span>`;
       })
       .join('') + '<span><span class="ln"></span>delega</span><span><span class="ln d"></span>consulta</span>';
 }
@@ -382,7 +390,7 @@ let animTok = 0;
 const easeOut = (p) => 1 - Math.pow(1 - p, 3);
 const mix = (a, b, e) => a + (b - a) * e;
 // Reorganiza com movimento: os novos nós saem de dentro de quem foi expandido.
-function animateLayout(origin) {
+function animateLayout(origin, manterVista = false) {
   const antes = { ...S.pos },
     vAntes = { ...S.view };
   const tok = ++animTok;
@@ -390,7 +398,7 @@ function animateLayout(origin) {
   layout();
   const alvo = S.pos;
   // Quem assumiu a câmera no meio da execução não deve ser levado de volta ao enquadramento geral.
-  const vAlvo = S.run?.camLivre && emExecucao() ? vAntes : viewToFit();
+  const vAlvo = manterVista || (S.run?.camLivre && emExecucao()) ? vAntes : viewToFit();
   const novos = new Set(Object.keys(alvo).filter((id) => !antes[id]));
   const base = antes[origin] || alvo[origin] || { x: 0, y: 0 };
   if (reduced || document.hidden) {
@@ -514,6 +522,25 @@ function setState(id, st) {
   });
 }
 
+/* ---------- processamento: o loader do provedor ocupa o lugar da forma ---------- */
+function pintarProcessamento(id) {
+  const el = gN.querySelector(`.node[data-id="${CSS.escape(id)}"]`);
+  const atual = el?.querySelector(':scope > .forma, :scope > .llm-loader');
+  if (!atual) return;
+  const n = byId(id);
+  atual.insertAdjacentHTML('afterend', S.processando[id] ? loaderSvg(S.processando[id], 31, 33) : formaSvg(n.tipo, 19, 21, 24));
+  atual.remove();
+  el.classList.toggle('processando', !!S.processando[id]);
+}
+function iniciarProcessamento(id, provedor) {
+  S.processando[id] = provedor;
+  pintarProcessamento(id);
+}
+function pararProcessamento(id) {
+  delete S.processando[id];
+  pintarProcessamento(id);
+}
+
 /* ---------- balões de fala ---------- */
 const bubTimers = {};
 function bubble(id, text, kind = 'fala', ms = 2600) {
@@ -537,7 +564,12 @@ function paintBubble(id) {
 }
 
 /* ---------- envelopes: a chamada viajando pelo grafo ---------- */
-const ENVELOPE = { handoff: '✉️', retorno: '✅', consulta: '🔎' };
+// Ícones dos envelopes, desenhados em linha branca sobre o círculo colorido.
+const ENVELOPE = {
+  handoff: '<path class="g" d="M-6.5 -4.6h13v9.2h-13z M-6.5 -4.6 0 0.8l6.5-5.4"/>',
+  retorno: '<path class="g" d="M-5.6 0.4 -1.8 4.2 5.8 -4"/>',
+  consulta: '<circle class="g" cx="-1.4" cy="-1.4" r="4.6"/><path class="g" d="M2 2l4.4 4.4"/>',
+};
 function centroDe(id) {
   if (id == null) return userPoint();
   const p = S.pos[id];
@@ -563,7 +595,7 @@ function fly(a, b, tipo, rotulo) {
   const D = (tipo === 'consulta' ? 0.6 : 1) * (ANIM_ENVELOPE_MS / S.speed);
   gFx.insertAdjacentHTML(
     'beforeend',
-    `<g class="pkt ${tipo}"><circle r="15"/><text class="em" y="5">${ENVELOPE[tipo] || '✉️'}</text>${rotulo ? `<text class="lb" y="29">${esc(rotulo)}</text>` : ''}</g>`,
+    `<g class="pkt ${tipo}"><circle r="15"/>${ENVELOPE[tipo] || ENVELOPE.handoff}${rotulo ? `<text class="lb" y="29">${esc(rotulo)}</text>` : ''}</g>`,
   );
   const g = gFx.lastElementChild;
   return new Promise((pronto) => {
@@ -600,13 +632,20 @@ function fly(a, b, tipo, rotulo) {
 let drag = null;
 svg.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
+  const acao = e.target.closest('[data-acao]')?.dataset.acao;
+  if (acao) return executarAcao(acao);
   const el = e.target.closest('.node');
   try {
     svg.setPointerCapture(e.pointerId);
   } catch {}
+  if (el && e.target.closest('[data-porta]')) {
+    if (!travado()) iniciarLigacao(el.dataset.id);
+    return;
+  }
   drag = {
     id: el ? el.dataset.id : null,
     exp: !!e.target.closest('.exp'),
+    aresta: e.target.closest('[data-toque]')?.dataset.toque,
     sx: e.clientX,
     sy: e.clientY,
     o: el ? { ...S.pos[el.dataset.id] } : { ...S.view },
@@ -615,6 +654,7 @@ svg.addEventListener('pointerdown', (e) => {
   if (!el) svg.classList.add('panning');
 });
 svg.addEventListener('pointermove', (e) => {
+  if (LIG.de) return moverLigacao(e);
   if (!drag) return;
   const dx = e.clientX - drag.sx,
     dy = e.clientY - drag.sy;
@@ -635,18 +675,25 @@ svg.addEventListener('pointermove', (e) => {
     applyView();
   }
 });
-svg.addEventListener('pointerup', () => {
+svg.addEventListener('pointerup', (e) => {
+  if (LIG.de) return concluirLigacao(e);
   if (!drag) return;
   svg.classList.remove('panning');
+  if (drag.moved && drag.id) fixarPosicao(drag.id);
   if (!drag.moved) {
     if (drag.id && drag.exp) toggleExpand(drag.id);
     else if (drag.id) onNodeClick(drag.id);
-    else if (!S.link) select(null);
+    else if (drag.aresta) selecionarAresta(drag.aresta);
+    else {
+      S.aresta = null;
+      select(null);
+    }
   }
   drag = null;
 });
 svg.addEventListener('pointercancel', () => {
   svg.classList.remove('panning');
+  limparLigacao();
   drag = null;
 });
 svg.addEventListener(
@@ -673,21 +720,15 @@ gN.addEventListener('keydown', (e) => {
     if (S.expanded.has(id)) collapse(id);
   }
 });
+let ultimoClique = null;
 function onNodeClick(id) {
-  if (S.link) {
-    if (!S.linkFrom) {
-      S.linkFrom = id;
-      $('#linkHint').textContent = `Origem: ${id}. Agora clique no destino.`;
-      select(id, false);
-      return;
-    }
-    addEdge(S.linkFrom, id);
-    S.linkFrom = null;
-    $('#linkHint').textContent = 'Clique no recurso de origem.';
-    return;
-  }
+  const agora = performance.now();
+  const duplo = ultimoClique?.id === id && agora - ultimoClique.t < CLIQUE_DUPLO_MS;
+  ultimoClique = { id, t: agora };
+  S.aresta = null;
   select(id);
   rtab('insp');
+  if (duplo) abrirEditor(id);
 }
 function select(id) {
   S.sel = id;

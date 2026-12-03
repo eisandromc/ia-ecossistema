@@ -3,7 +3,6 @@
 /* ---------- modelo de tipos ---------- */
 const TYPES = {
   dominio: {
-    ava: '👑',
     papel: 'A porta de entrada. Entende o pedido e escolhe quem cuida dele.',
     p: 'dom',
     label: 'Domínio',
@@ -13,7 +12,6 @@ const TYPES = {
     tpl: '_templates/dominio.md',
   },
   orquestrador: {
-    ava: '🎼',
     papel: 'O gerente. Quebra o pedido em tarefas e distribui para a equipe.',
     p: 'orq',
     label: 'Orquestrador',
@@ -23,7 +21,6 @@ const TYPES = {
     tpl: '_templates/orquestrador.md',
   },
   multiagentes: {
-    ava: '🤝',
     papel: 'A mesa-redonda. Agentes debatem em rodadas até chegar a um consenso.',
     p: 'ma',
     label: 'Multiagentes',
@@ -33,7 +30,6 @@ const TYPES = {
     tpl: '_templates/multiagentes.md',
   },
   workflow: {
-    ava: '🛤️',
     papel: 'O roteiro fixo. Segue os passos em ordem, com portões de aprovação.',
     p: 'wf',
     label: 'Workflow',
@@ -43,7 +39,6 @@ const TYPES = {
     tpl: '_templates/workflow.md',
   },
   agente: {
-    ava: '🤖',
     papel: 'O especialista. Faz uma entrega completa da sua área.',
     p: 'ag',
     label: 'Agente',
@@ -53,7 +48,6 @@ const TYPES = {
     tpl: '_templates/agente.md',
   },
   subagente: {
-    ava: '🐝',
     papel: 'O ajudante. Resolve uma micro-tarefa com resposta em formato rígido.',
     p: 'sa',
     label: 'Subagente',
@@ -63,7 +57,6 @@ const TYPES = {
     tpl: '_templates/subagente.md',
   },
   skill: {
-    ava: '📜',
     papel: 'A receita. Um procedimento pronto que o agente segue.',
     p: 'sk',
     label: 'Skill',
@@ -73,8 +66,8 @@ const TYPES = {
     tpl: '_templates/skill/SKILL.md',
   },
   rag: {
-    ava: '📚',
-    papel: 'A biblioteca. Documentos que o agente consulta para citar fontes.', p: 'rag', label: 'RAG', plural: 'Bases RAG', abbr: 'RAG', dir: '70-rag', tpl: '_templates/rag.md' },
+    papel: 'A biblioteca. Documentos que o agente consulta para citar fontes.',
+    p: 'rag', label: 'RAG', plural: 'Bases RAG', abbr: 'RAG', dir: '70-rag', tpl: '_templates/rag.md' },
 };
 const TYPE_ORDER = [
   'dominio',
@@ -132,14 +125,12 @@ const S = {
   view: { x: 0, y: 0, k: 1 },
   nstate: {},
   run: null,
-  link: false,
   expanded: new Set(),
   extra: new Set(),
   visible: new Set(),
   bubbles: {},
   flow: new Set(),
   speed: 1,
-  linkFrom: null,
   kit: {},
   mode: 'exec',
   entrada: null,
@@ -148,6 +139,9 @@ const S = {
   busca: '',
   sujo: false,
   anterior: null,
+  fixos: {}, // posições escolhidas à mão; o resto do mapa segue a disposição automática
+  aresta: null, // ligação selecionada, no formato origem>destino
+  processando: {}, // id → provedor, enquanto o modelo responde
 };
 const byId = (id) => S.nodes.find((n) => n.id === id);
 const usersOf = (id) => S.nodes.filter((n) => n.usa.includes(id));
@@ -183,6 +177,11 @@ function fontesDoRag(n) {
   return [...new Set([...listaDe((parseFM(t) || {}).fontes), ...citadas])];
 }
 const tituloDe = (text) => /^#\s+(.+)$/m.exec(bodyOf(text || ''))?.[1].trim();
+// O name de uma skill é kebab-case e perde os acentos: o título guarda o nome de verdade.
+function nomeNoArquivo(texto) {
+  const fm = parseFM(texto);
+  return (fm?._name ? tituloDe(texto) || fm.nome : fm?.nome || tituloDe(texto)) || '';
+}
 function sectionOf(text, re) {
   const lines = bodyOf(text).split('\n');
   let start = -1,
@@ -234,14 +233,19 @@ const skillName = (id) =>
 function pathFor(n) {
   return n.tipo === 'skill' ? `60-skills/${n.id}/SKILL.md` : `${TYPES[n.tipo].dir}/${n.id}.md`;
 }
+// Troca um campo do cabeçalho. Listas podem ocupar várias linhas, e todas saem junto com a chave.
+function comCampoFM(texto, chave, valor, recuo = '') {
+  const m = FM_RE.exec(texto);
+  if (!m) return texto;
+  const campo = new RegExp(`^${recuo}${chave}:.*(?:\\r?\\n(?:${recuo}[ \\t]+.*|${recuo}- .*))*`, 'm');
+  const linha = `${recuo}${chave}: ${valor}`;
+  const fm = campo.test(m[1]) ? m[1].replace(campo, () => linha) : `${m[1]}\n${linha}`;
+  return m[0].replace(m[1], () => fm) + texto.slice(m[0].length);
+}
 function syncUsa(n) {
   const t = S.files[n.arquivo];
   if (t == null || n.tipo === 'skill') return;
-  const m = FM_RE.exec(t);
-  if (!m) return;
-  const line = `usa: [${n.usa.join(', ')}]`;
-  const fm = /^usa:.*$/m.test(m[1]) ? m[1].replace(/^usa:.*$/m, line) : m[1] + '\n' + line;
-  S.files[n.arquivo] = m[0].replace(m[1], () => fm) + t.slice(m[0].length);
+  S.files[n.arquivo] = comCampoFM(t, 'usa', `[${n.usa.join(', ')}]`);
 }
 
 /* ---------- pacote ---------- */
@@ -315,13 +319,15 @@ function loadPackage(files) {
       if (!r || !r.id) continue;
       const id = String(r.id);
       const tipo = PREFIX[id.split('.')[0]] || 'subagente';
-      const fm = parseFM(files[r.arquivo] || '');
+      // Campos do manifesto que o painel não usa, como pai, voltam iguais ao gravar.
+      const { id: _id, arquivo: _arquivo, usa: _usa, ...extra } = r;
       nodes.push({
         id,
         tipo,
         arquivo: String(r.arquivo || ''),
         usa: listaDe(r.usa),
-        nome: String((fm && fm.nome) || tituloDe(files[r.arquivo]) || id),
+        nome: String(nomeNoArquivo(files[r.arquivo]) || id),
+        extra,
       });
     }
   } else {
@@ -361,14 +367,16 @@ function loadPackage(files) {
   S.bubbles = {};
   S.flow = new Set();
   S.pos = {};
+  S.fixos = lerPosicoes(files);
+  S.aresta = null;
   S.sel = null;
   S.nstate = {};
   S.run = null;
   S.sujo = false;
   S.anterior = null;
+  ECO.aberto = '';
   $('#gate').hidden = true;
   statusLine('');
-  Lud.narrarBoasVindas();
   layout();
   renderAll();
   requestAnimationFrame(fit);
@@ -376,7 +384,7 @@ function loadPackage(files) {
 }
 function manifestYaml() {
   const m = { ...S.meta };
-  m.recursos = S.nodes.map((n) => ({ id: n.id, arquivo: n.arquivo, usa: [...n.usa] }));
+  m.recursos = S.nodes.map((n) => ({ id: n.id, ...n.extra, arquivo: n.arquivo, usa: [...n.usa] }));
   return (
     '# Manifesto do ecossistema — gerado pelo Console da Fábrica de IA\n' +
     jsyaml.dump(m, { lineWidth: 140, flowLevel: 3, noRefs: true })

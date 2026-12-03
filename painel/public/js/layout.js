@@ -13,20 +13,19 @@ const SEPARADOR = 12;
 const LAY = (() => {
   try {
     const j = JSON.parse(store.get(CHAVE_LAYOUT) || '{}');
-    return { tam: { ...j.tam }, ocultos: { ...j.ocultos }, antes: j.antes || null };
+    return { tam: { ...j.tam }, ocultos: { ...j.ocultos } };
   } catch {
-    return { tam: {}, ocultos: {}, antes: null };
+    return { tam: {}, ocultos: {} };
   }
 })();
 const work = $('.work');
 const salvarLayout = () => store.set(CHAVE_LAYOUT, JSON.stringify(LAY));
-const tudoOculto = () => Object.keys(PAINEIS).every((k) => LAY.ocultos[k]);
 
 // Nenhum painel pode apertar o mapa abaixo do mínimo, nem depois de a janela encolher.
 function limiteDe(chave) {
   const { min, max } = PAINEIS[chave];
   if (chave === 'base') {
-    // Barra de ferramentas, narração e legenda dividem a coluna com o mapa.
+    // Barra de ferramentas e rodapé com a legenda dividem a coluna com o mapa.
     const moldura = $('#canvasWrap').offsetHeight - $('#graph').clientHeight;
     return Math.max(min, Math.min(max, $('.center').clientHeight - moldura - MAPA_MIN.altura - SEPARADOR));
   }
@@ -51,12 +50,8 @@ function aplicarLayout() {
     sep.setAttribute('aria-valuemax', Math.round(limiteDe(chave)));
     $(`[data-painel="${chave}"]`).setAttribute('aria-pressed', String(!LAY.ocultos[chave]));
   }
-  const b = $('#btnSoMapa');
-  b.setAttribute('aria-pressed', String(tudoOculto()));
-  b.textContent = tudoOculto() ? 'Mostrar painéis' : 'Só o mapa';
 }
 function concluirLayout() {
-  LAY.antes = tudoOculto() ? LAY.antes : null;
   salvarLayout();
   aplicarLayout();
   requestAnimationFrame(fit);
@@ -70,22 +65,7 @@ function mostrarPainel(chave) {
   delete LAY.ocultos[chave];
   concluirLayout();
 }
-function alternarSoMapa() {
-  if (tudoOculto()) {
-    LAY.ocultos = LAY.antes || {};
-    LAY.antes = null;
-    salvarLayout();
-    aplicarLayout();
-    return requestAnimationFrame(fit);
-  }
-  LAY.antes = { ...LAY.ocultos };
-  LAY.ocultos = { esq: true, dir: true, base: true };
-  salvarLayout();
-  aplicarLayout();
-  requestAnimationFrame(fit);
-}
 $$('[data-painel]').forEach((b) => (b.onclick = () => alternarPainel(b.dataset.painel)));
-$('#btnSoMapa').onclick = alternarSoMapa;
 
 // Para que lado o arraste aumenta o painel.
 const SENTIDO = { esq: ['clientX', 1], dir: ['clientX', -1], base: ['clientY', -1] };
@@ -130,16 +110,3 @@ $$('.split').forEach((sep) => {
 });
 addEventListener('resize', aplicarLayout);
 aplicarLayout();
-
-const CHAVE_LEGENDA = 'painel.legenda';
-function mostrarLegenda(aberta) {
-  $('#legend').hidden = !aberta;
-  $('#btnLegenda').setAttribute('aria-pressed', String(aberta));
-}
-mostrarLegenda(store.get(CHAVE_LEGENDA) === '1');
-$('#btnLegenda').onclick = () => {
-  const aberta = $('#legend').hidden;
-  store.set(CHAVE_LEGENDA, aberta ? '1' : '0');
-  mostrarLegenda(aberta);
-  requestAnimationFrame(fit);
-};

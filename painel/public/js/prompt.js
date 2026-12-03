@@ -39,6 +39,16 @@ function uiRunning(on) {
   $('#modoEscolha').disabled = on;
   $('#btnAdd').disabled = on;
 }
+// O loader só é recriado quando muda o provedor: refazê-lo a cada atualização reiniciaria o giro.
+function statusExecucao(texto) {
+  const provedor = Object.values(S.processando).at(-1) || '';
+  let el = $('#statusLine .st-exec');
+  if (!el || el.dataset.p !== provedor) {
+    statusLine(`<span class="st-exec" data-p="${esc(provedor)}">${loaderHtml(provedor, 20)}<span class="st-txt"></span></span>`);
+    el = $('#statusLine .st-exec');
+  }
+  el.querySelector('.st-txt').textContent = texto;
+}
 function statusLine(html) {
   $('#statusLine').innerHTML = html;
 }
@@ -104,14 +114,11 @@ async function run(opts = {}) {
   chatAdd(`<div class="msg eu">${esc(texto)}</div>`);
   newRun(S.mode, texto, opts);
   S.run.turno = CHAT.turnos.length + 1;
-  Lud.narrar('🙋', `Você fez um pedido: “${esc(clip(texto, 90))}”`);
   uiRunning(true);
   statusTimer = setInterval(() => {
     const r = S.run;
     if (r && r.status === 'running')
-      statusLine(
-        `<span class="spin"></span>${S.mode === 'exec' ? 'Executando' : 'Construindo'} · ${r.calls.length} chamada(s) · ${fmtMs(now())}`,
-      );
+      statusExecucao(`${S.mode === 'exec' ? 'Executando' : 'Construindo'} · ${r.calls.length} chamada(s) · ${fmtMs(now())}`);
     else if (r && r.status === 'waiting')
       statusLine('<span class="chip warn">Portão</span> aguardando sua aprovação');
   }, 300);
@@ -193,7 +200,6 @@ function finish(status, res, err) {
   renderInspector();
   renderConnPill();
   if ($('#optCam').checked && !r.camLivre) moverVista(viewToFit());
-  Lud.aoTerminar(r);
   const calls = r.calls.length;
   const desfazer = S.anterior && r.kind !== 'exec' ? ' <button class="btn sm" id="btnDesfazer">Desfazer</button>' : '';
   const usados = S.foco ? ` · ${S.foco.size} de ${S.nodes.length} elementos usados` : '';
@@ -226,16 +232,97 @@ function finish(status, res, err) {
 }
 $('#statusLine').addEventListener('click', (e) => {
   if (e.target.id !== 'btnDesfazer' || !S.anterior) return;
+  const pasta = S.anteriorPasta;
   if (loadPackage(normalizeFiles(S.anterior))) {
+    ECO.aberto = pasta;
     S.sujo = true;
+    renderEstadoSalvo();
     toast('Ecossistema anterior restaurado.', 'ok');
   }
 });
+/* ---------- arquivos devolvidos pelo modelo ---------- */
+const MIME_ARQUIVO = {
+  csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
+  json: 'application/json',
+  md: 'text/markdown',
+  html: 'text/html',
+  htm: 'text/html',
+  xml: 'application/xml',
+  svg: 'image/svg+xml',
+  js: 'text/javascript',
+  ts: 'text/plain',
+  css: 'text/css',
+  py: 'text/x-python',
+  yaml: 'application/yaml',
+  yml: 'application/yaml',
+  sql: 'application/sql',
+  txt: 'text/plain',
+};
+const NOME_ARQUIVO_RE = /^[^\s"'`*<>|:]+\.[A-Za-z0-9]{1,8}$/;
+const extensaoDe = (nome) => (/\.([A-Za-z0-9]{1,8})$/.exec(nome)?.[1] || 'txt').toLowerCase();
+// Só o nome, sem pastas: um nome vindo do modelo nunca escolhe onde o arquivo vai parar.
+function nomeSeguro(nome) {
+  const base = String(nome).split(/[\\/]/).pop().replace(/[^\w.\- ()À-ÿ]+/g, '-').replace(/^[.\s-]+/, '').trim().slice(0, 100);
+  return /\.[A-Za-z0-9]{1,8}$/.test(base) ? base : `${base || 'arquivo'}.txt`;
+}
+const limparNome = (linha) => linha.replace(/^\s*(?:[-*#>]+\s*)?(?:\*\*|__)?\s*(?:arquivo|file)\s*:?\s*/i, '').replace(/[*_`:]+$/g, '').replace(/^[*_`]+/, '').trim();
+// Bloco de código com nome de arquivo também é arquivo: ```python main.py, ```title="dados.csv"
+// ou o nome sozinho na linha de cima. Bloco sem nome continua sendo só exemplo de código.
+function arquivosDoTexto(texto) {
+  const lista = [];
+  for (const m of String(texto || '').matchAll(/```([^\n`]*)\n([\s\S]*?)\n```/g)) {
+    const info = m[1].trim();
+    const marcado = /(?:title|file|filename|arquivo)=["']?([^"'\s]+)/i.exec(info)?.[1];
+    const token = info.split(/\s+/).find((t, i) => i > 0 && NOME_ARQUIVO_RE.test(t)) || (NOME_ARQUIVO_RE.test(info) ? info : '');
+    const anterior = limparNome(texto.slice(0, m.index).trimEnd().split('\n').pop() || '');
+    const nome = marcado || token || (NOME_ARQUIVO_RE.test(anterior) ? anterior : '');
+    if (nome) lista.push({ nome, conteudo: `${m[2]}\n` });
+  }
+  return lista;
+}
+function arquivosDaResposta(res) {
+  const vistos = new Map();
+  const juntar = (nome, conteudo) => {
+    if (!nome || typeof conteudo !== 'string') return;
+    const n = nomeSeguro(nome);
+    if (!vistos.has(n)) vistos.set(n, conteudo);
+  };
+  for (const a of Array.isArray(res.arquivos) ? res.arquivos : []) if (objeto(a)) juntar(a.nome ?? a.name, a.conteudo ?? a.content);
+  for (const a of arquivosDoTexto(res.entrega)) juntar(a.nome, a.conteudo);
+  return [...vistos].map(([nome, conteudo]) => ({ nome, conteudo }));
+}
+const bytesDe = (texto) => {
+  const bytes = new Blob([texto]).size;
+  return bytes < 1024 ? `${bytes} B` : `${fmtN(Math.ceil(bytes / 1024))} KB`;
+};
+function arquivosHtml(lista) {
+  if (!lista.length) return '';
+  const itens = lista
+    .map(
+      (a, i) =>
+        `<li><span class="arq-ext">${esc(extensaoDe(a.nome).slice(0, 4))}</span><span class="arq-nome">${esc(a.nome)}</span><small>${bytesDe(a.conteudo)}</small><button class="btn sm" data-baixar="${i}">Baixar</button></li>`,
+    )
+    .join('');
+  return `<div class="arquivos-resp"><div class="arq-topo"><b>Arquivos para baixar (${lista.length})</b>${lista.length > 1 ? '<button class="btn sm primary" data-baixar-todos>Baixar todos (.zip)</button>' : ''}</div><ul>${itens}</ul></div>`;
+}
+const blobDe = (a) => new Blob([a.conteudo], { type: `${MIME_ARQUIVO[extensaoDe(a.nome)] || 'text/plain'};charset=utf-8` });
+function ligarArquivos(cartao, lista, titulo) {
+  cartao.querySelectorAll('[data-baixar]').forEach((b) => (b.onclick = () => saveFile(lista[+b.dataset.baixar].nome, blobDe(lista[+b.dataset.baixar]))));
+  const todos = cartao.querySelector('[data-baixar-todos]');
+  if (todos)
+    todos.onclick = async () => {
+      const zip = new JSZip();
+      for (const a of lista) zip.file(a.nome, a.conteudo);
+      saveFile(`${slugify(titulo || 'arquivos') || 'arquivos'}.zip`, await zip.generateAsync({ type: 'blob' }));
+    };
+}
 function showResult(res) {
   const r = S.run;
   const sim = r && r.calls.every((c) => c.provider === 'sim');
   const baixar = res.pergunta ? '' : '<button class="btn sm baixar">Baixar .md</button>';
-  const b = chatAdd(`<div class="card-box result"><div class="hd"><b>${esc(res.titulo || 'Resultado')}</b><span class="row-btns">${sim ? '<span class="chip">Simulação</span>' : ''}<button class="btn sm copiar">Copiar</button>${baixar}</span></div><div class="bd mdv">${res.resumo ? `<p class="hint-txt" style="margin-top:0">${esc(res.resumo)}</p>` : ''}${res.aviso ? `<div class="note warn">${esc(res.aviso)}</div>` : ''}${md(res.entrega)}${res.fontes && res.fontes.length ? `<p style="margin-top:10px"><b>Fontes:</b> ${res.fontes.map((f) => `<code>${esc(f)}</code>`).join(' ')}</p>` : ''}${res.checklist && res.checklist.length ? `<ul class="checks">${res.checklist.map((c) => `<li><span class="${c.ok ? 'y' : 'n'}">${c.ok ? '✓' : '✗'}</span>${esc(c.item)}</li>`).join('')}</ul>` : ''}${res.proximo ? `<p class="hint-txt" style="margin-top:10px">Próximo passo: ${esc(res.proximo)}</p>` : ''}${res.pergunta ? '' : rastreioHtml(r)}</div></div>`);
+  const b = chatAdd(`<div class="card-box result"><div class="hd"><b>${esc(res.titulo || 'Resultado')}</b><span class="row-btns">${sim ? '<span class="chip">Simulação</span>' : ''}<button class="btn sm copiar">Copiar</button>${baixar}</span></div><div class="bd mdv">${res.resumo ? `<p class="hint-txt" style="margin-top:0">${esc(res.resumo)}</p>` : ''}${res.aviso ? `<div class="note warn">${esc(res.aviso)}</div>` : ''}${md(res.entrega)}${arquivosHtml(arquivosDaResposta(res))}${res.fontes && res.fontes.length ? `<p style="margin-top:10px"><b>Fontes:</b> ${res.fontes.map((f) => `<code>${esc(f)}</code>`).join(' ')}</p>` : ''}${res.checklist && res.checklist.length ? `<ul class="checks">${res.checklist.map((c) => `<li><span class="${c.ok ? 'y' : 'n'}">${c.ok ? '✓' : '✗'}</span>${esc(c.item)}</li>`).join('')}</ul>` : ''}${res.proximo ? `<p class="hint-txt" style="margin-top:10px">Próximo passo: ${esc(res.proximo)}</p>` : ''}${res.pergunta ? '' : rastreioHtml(r)}</div></div>`);
+  ligarArquivos(b, arquivosDaResposta(res), res.titulo);
   const nomeArquivo = `${slugify(res.titulo || 'entrega')}-${r.turno || 1}.md`;
   const botao = b.querySelector('.baixar');
   if (botao) botao.onclick = () => saveFile(nomeArquivo, new Blob([arquivoDaEntrega(r, res)], { type: 'text/markdown' }));

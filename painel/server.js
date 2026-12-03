@@ -2,9 +2,9 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import express from 'express';
-import { abrirNavegador, dirEcossistema, ENV_PATH, envExiste, gravarEnv, limites, padroes, porta, RAIZ, RAIZ_ECOSSISTEMAS } from './src/config.js';
+import { abrirNavegador, ENV_PATH, envExiste, limites, padroes, porta, RAIZ } from './src/config.js';
 import { lerDaConta } from './src/conta.js';
-import { lerPacote, listarEcossistemas } from './src/ecossistema.js';
+import { criarEcossistema, gravarPacote, lerModelos, lerPacote, listarAtivos, listarEcossistemas, pastaAtiva, pastaInicial, temManifesto } from './src/ecossistema.js';
 import { chamar, ErroLLM, listarProvedores } from './src/llm.js';
 
 const HOST = '127.0.0.1';
@@ -38,7 +38,23 @@ app.get('/api/provedores', async (req, res, next) => {
 
 app.get('/api/ecossistemas', (_req, res, next) => {
   try {
-    res.json({ diretorios: listarEcossistemas(), padrao: path.basename(dirEcossistema()) });
+    res.json({ diretorios: listarEcossistemas(), ativos: listarAtivos(), inicial: pastaInicial() });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.post('/api/ecossistemas', (req, res, next) => {
+  try {
+    res.status(201).json({ dir: criarEcossistema(req.body || {}) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.get('/api/modelos', (_req, res, next) => {
+  try {
+    res.json({ arquivos: lerModelos() });
   } catch (e) {
     next(e);
   }
@@ -46,24 +62,24 @@ app.get('/api/ecossistemas', (_req, res, next) => {
 
 app.get('/api/ecossistema', (req, res, next) => {
   try {
-    const { dir } = req.query;
-    // Só nomes da lista: o caminho nunca vem do pedido.
-    if (dir !== undefined && !listarEcossistemas().includes(dir)) {
-      return res.status(404).json({ error: 'Diretório de ecossistema não encontrado.' });
+    const dir = req.query.dir ?? pastaInicial();
+    const raiz = pastaAtiva(dir);
+    if (!raiz) return res.status(404).json({ error: 'Diretório de ecossistema não encontrado.' });
+    if (!temManifesto(raiz)) {
+      return res.status(409).json({ error: `${dir} ainda não tem ecosystem.yaml.`, semManifesto: true });
     }
-    res.json({ arquivos: lerPacote(dir ? path.join(RAIZ_ECOSSISTEMAS, dir) : dirEcossistema()) });
+    res.json(lerPacote(raiz));
   } catch (e) {
     next(e);
   }
 });
 
-app.post('/api/ecossistema/selecao', (req, res, next) => {
+app.put('/api/ecossistema/arquivos', (req, res, next) => {
   try {
-    const { dir } = req.body || {};
-    if (!listarEcossistemas().includes(dir) || dir.includes('"')) {
-      return res.status(404).json({ error: 'Diretório de ecossistema não encontrado.' });
-    }
-    res.json({ gravado: gravarEnv('ECOSSISTEMA_DIR', `../${dir}`) });
+    const { dir, ...pedido } = req.body || {};
+    const raiz = pastaAtiva(dir);
+    if (!raiz) return res.status(404).json({ error: 'Diretório de ecossistema não encontrado.' });
+    res.json(gravarPacote(raiz, pedido));
   } catch (e) {
     next(e);
   }
@@ -117,7 +133,7 @@ app.get('/', (_req, res) => res.sendFile(path.join(RAIZ, 'public/index.html')));
 app.use((erro, _req, res, _next) => {
   if (erro.type === 'entity.too.large')
     return res.status(413).json({ error: 'O pedido ficou grande demais para o servidor do painel (limite de 4 MB).' });
-  if (!(erro instanceof ErroLLM)) console.error(erro);
+  if (!erro.status && !(erro instanceof ErroLLM)) console.error(erro);
   res.status(erro.status || 500).json({ error: erro.message });
 });
 

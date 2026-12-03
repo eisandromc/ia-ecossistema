@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Painel da Fábrica de IA</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏭</text></svg>">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M16 6.5 23.5 10.8v8.4L16 23.5 8.5 19.2v-8.4z' fill='%23fff'/%3E%3Ccircle cx='16' cy='15' r='3' fill='%234f46e5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -15,22 +15,25 @@
 <div class="app">
   <header class="top">
     <div class="brand">
-      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="6" fill="#1D5FC2"/><rect x="11" y="6" width="8" height="5" rx="1.5" fill="#E7EDF4"/><rect x="5" y="19" width="7" height="5" rx="1.5" fill="#E7EDF4"/><rect x="18" y="19" width="7" height="5" rx="1.5" fill="#E7EDF4"/><path d="M15 11v4M8.5 19v-4h13v4" stroke="#E7EDF4" stroke-width="1.6" fill="none"/></svg>
+      <svg class="marca" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" class="marca-fundo"/><path d="M15 6 22.4 10.25v8.5L15 23 7.6 18.75v-8.5z" fill="#fff"/><circle cx="15" cy="14.6" r="3" class="marca-ponto"/></svg>
       <div><b>Fábrica de IA</b><span>Painel interativo</span></div>
     </div>
     <div class="eco">
       <div class="menu-wrap">
-        <button class="eco-btn" id="btnEco" aria-haspopup="true" aria-expanded="false" title="Trocar de ecossistema"><span id="ecoName">—</span><span aria-hidden="true">▾</span></button>
+        <button class="eco-btn" id="btnEco" aria-haspopup="true" aria-expanded="false" title="Selecionar o ecossistema de trabalho"><span id="ecoName">—</span><span aria-hidden="true">▾</span></button>
         <div class="menu" id="ecoMenu" hidden></div>
       </div>
-      <div class="eco-info"><span class="tag" id="ecoVer">v—</span><span class="cnt" id="ecoCount"></span></div>
     </div>
     <div class="top-actions">
-      <button class="tbtn conn-pill" id="btnConn" data-st="idle" title="Conexão com o modelo"><span class="dot"></span><span id="connLabel">Simulação</span></button>
+      <button class="tbtn" id="btnValidar" title="Análise especialista, teste e performance, consumo e custo"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.4 3.1 8.3 7.5 9.5 4.4-1.2 7.5-5.1 7.5-9.5V6z"/><path d="m8.8 12.2 2.3 2.3 4.4-4.6"/></svg><span>Validação</span></button>
+      <button class="tbtn salvar" id="btnSalvar" disabled>Salvo</button>
+      <button class="tbtn conn-pill" id="btnConn" data-st="idle" title="Conexão com o modelo"><span class="dot"></span><span class="conn-logos" id="connLogo"></span><span id="connLabel">Simulação</span></button>
       <div class="menu-wrap">
         <button class="tbtn" id="btnFile" aria-haspopup="true" aria-expanded="false">Arquivo ▾</button>
         <div class="menu" id="fileMenu" hidden>
           <button data-act="import">Importar pacote<small>.zip, arquivo único .md ou ecosystem.yaml + .md</small></button>
+          <button data-act="biblioteca">Biblioteca de prompts<small>Prompts de execução prontos para incorporar</small></button>
+          <button data-act="elementos">Gerenciar elementos<small>Lista, propriedades e outros arquivos do pacote</small></button>
           <button data-act="example">Reabrir ecossistema selecionado<small>Substitui o ecossistema aberto</small></button>
           <button data-act="gen">Gerar ecossistema<small>A Fábrica cria um novo e substitui o aberto</small></button>
           <button data-act="evo">Evoluir ecossistema<small>Pede uma mudança no ecossistema aberto</small></button>
@@ -41,6 +44,7 @@
       </div>
       <input type="file" id="fileImport" multiple accept=".zip,.md,.yaml,.yml,.txt,.csv" hidden>
       <button class="tbtn" id="btnTheme" aria-label="Alternar tema claro e escuro" title="Alternar tema"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button>
+      <button class="tbtn" id="btnConfig" aria-label="Configurações" title="Configurações"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </header>
 
@@ -76,43 +80,39 @@
                 <label class="chk menu-chk"><input type="checkbox" id="optConsultas"> Mostrar todas as consultas</label>
               </div>
             </div>
-            <button class="btn sm" id="btnLink" aria-pressed="false" title="Clique na origem e depois no destino">Ligar</button>
-            <button class="btn sm" id="btnFit" title="Enquadra o mapa">Ajustar</button>
             <button class="btn sm" id="zoomOut" aria-label="Afastar">−</button>
             <button class="btn sm" id="zoomIn" aria-label="Aproximar">+</button>
             <div class="vis" role="group" aria-label="Painéis visíveis">
               <button class="btn sm" data-painel="esq" aria-pressed="true" title="Mostrar ou recolher a Hierarquia" aria-label="Hierarquia"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="4" width="3.5" height="8" fill="currentColor"/></svg></button>
               <button class="btn sm" data-painel="base" aria-pressed="true" title="Mostrar ou recolher a Telemetria" aria-label="Telemetria"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="9" width="10" height="3" fill="currentColor"/></svg></button>
-              <button class="btn sm" data-painel="dir" aria-pressed="true" title="Mostrar ou recolher o painel de Prompt, Entregáveis, Inspetor e Conexão" aria-label="Painel direito"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="4" width="3.5" height="8" fill="currentColor"/></svg></button>
-              <button class="btn sm" id="btnSoMapa" aria-pressed="false" title="Recolhe todos os painéis e deixa só o mapa">Só o mapa</button>
+              <button class="btn sm" data-painel="dir" aria-pressed="true" title="Mostrar ou recolher o painel de Prompt, Entregáveis e Inspetor" aria-label="Painel direito"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="4" width="3.5" height="8" fill="currentColor"/></svg></button>
             </div>
           </div>
         </div>
-        <div class="graph-box">
+        <div class="mapa-linha">
+        <aside class="paleta" aria-label="Componentes">
+          <h2>Componentes</h2>
+          <div class="pal-lista" id="paleta"></div>
+          <p class="hint-txt">Arraste para o mapa. Para ligar, puxe a bolinha da lateral do cartão até outro. Clique duplo edita.</p>
+        </aside>
+        <div class="graph-box" id="caixaMapa">
         <svg id="graph" role="img" aria-label="Organograma do ecossistema">
           <defs>
             <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line-strong)"/></marker>
             <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker>
           </defs>
-          <g id="vp"><g id="gBands"></g><g id="gEdges"></g><g id="gNodes"></g><g id="gFx"></g></g>
+          <g id="vp"><g id="gBands"></g><g id="gEdges"></g><g id="gNodes"></g><path id="mapaRascunho" class="edge hl" marker-end="url(#arrA)" style="display:none"/><g id="gAcoes"></g><g id="gFx"></g></g>
         </svg>
         </div>
+        </div>
         <div class="stage">
-          <div class="nar" role="log" aria-live="polite"><span class="nar-ava" id="narAva" aria-hidden="true">🧭</span><span class="nar-t" id="narTxt"></span></div>
+          <div class="legend" id="legend" aria-label="Ecossistema e legenda"><span class="tag" id="ecoPasta"></span><span class="tag" id="ecoVer">v—</span><span class="cnt" id="ecoCount"></span><span class="legend-tipos" id="legendTipos"></span></div>
           <div class="stage-ctl">
             <button class="btn sm primary" id="btnNext" hidden title="Atalho: barra de espaço">Próximo ▶</button>
             <label class="chk" title="Pausa antes de cada envelope e de cada chamada ao modelo"><input type="checkbox" id="optStep"> Passo a passo</label>
-            <div class="spd" role="group" aria-label="Velocidade da animação">
-              <button data-speed="0.5" aria-pressed="false" title="Devagar" aria-label="Devagar">🐢</button>
-              <button data-speed="1" aria-pressed="true" title="Normal" aria-label="Normal">🚶</button>
-              <button data-speed="2.5" aria-pressed="false" title="Rápido" aria-label="Rápido">🐇</button>
-            </div>
-            <button class="btn sm" id="btnLegenda" aria-pressed="false">Legenda</button>
             <button class="btn sm" id="btnDemo">▶ Demonstração</button>
           </div>
         </div>
-        <div class="legend" id="legend" hidden></div>
-        <div class="linkhint" id="linkHint" hidden></div>
       </div>
 
       <div class="split split-h" data-split="base" role="separator" aria-orientation="horizontal" tabindex="0" title="Arraste para ajustar. Clique duplo restaura o tamanho."></div>
@@ -133,12 +133,11 @@
     <div class="split split-v" data-split="dir" role="separator" aria-orientation="vertical" tabindex="0" title="Arraste para ajustar. Clique duplo restaura o tamanho."></div>
 
     <!-- RIGHT -->
-    <aside class="panel right" aria-label="Prompt, inspetor e conexão">
+    <aside class="panel right" aria-label="Prompt, entregáveis e inspetor">
       <div class="tabs" role="tablist">
         <button class="tab" role="tab" data-rtab="prompt" aria-selected="true">Prompt</button>
         <button class="tab" role="tab" data-rtab="ent" aria-selected="false">Entregáveis</button>
         <button class="tab" role="tab" data-rtab="insp" aria-selected="false">Inspetor</button>
-        <button class="tab" role="tab" data-rtab="conn" aria-selected="false">Conexão</button>
       </div>
 
       <!-- PROMPT -->
@@ -150,8 +149,9 @@
           <div class="status-line" id="statusLine"></div>
         </div>
         <div class="composer">
-          <label class="modo-linha"><span>Resposta por</span><select id="modoEscolha" aria-label="Quem responde ao prompt"></select><span class="chip" id="modoCusto"></span></label>
-          <textarea id="prompt" rows="3" aria-label="Prompt" placeholder="Escreva o que você precisa"></textarea>
+          <label class="modo-linha"><span>Resposta por</span><span class="conn-logos" id="modoLogo"></span><select id="modoEscolha" aria-label="Quem responde ao prompt"></select><span class="chip" id="modoCusto"></span></label>
+          <div class="modo-linha"><span>Biblioteca</span><select id="bibEscolha" aria-label="Incorporar um prompt da biblioteca"></select><button class="btn sm" id="bibAbrir" title="Ver, criar e editar os prompts prontos">Abrir</button></div>
+          <textarea id="prompt" rows="7" aria-label="Prompt" placeholder="Escreva o que você precisa"></textarea>
           <div class="run-row">
             <button class="btn sm" id="btnNova" hidden>Nova conversa</button>
             <button class="btn" id="btnStop" hidden>Parar</button>
@@ -165,38 +165,63 @@
 
       <!-- INSPECTOR -->
       <div class="pane" id="paneinsp" hidden></div>
-
-      <!-- CONNECTION -->
-      <div class="pane" id="paneconn" hidden>
-        <div id="connCorpo"></div>
-        <details class="opts">
-          <summary>Opções de execução</summary>
-          <div class="opts-body">
-            <label class="chk"><input type="checkbox" id="optGates" checked> Pausar nos portões</label>
-            <label class="chk"><input type="checkbox" id="optAnim" checked> Animar fluxo no grafo</label>
-            <label class="chk" title="Aproxima a câmera de cada envelope. Arrastar ou dar zoom devolve o controle a você."><input type="checkbox" id="optCam" checked> Câmera segue a chamada</label>
-            <label class="fld">Limite de chamadas<input type="number" id="optBudget" min="3" max="200" value="30"></label>
-            <label class="fld">Máx. tarefas por plano<input type="number" id="optTasks" min="1" max="8" value="5"></label>
-          </div>
-        </details>
-      </div>
     </aside>
   </main>
 </div>
 
+<div class="modal" id="config" hidden>
+  <div class="box cfg" role="dialog" aria-modal="true" aria-labelledby="cfgTitulo">
+    <div class="cfg-topo"><h3 id="cfgTitulo">Configurações</h3><button class="btn sm" id="cfgFechar">Fechar</button></div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-cfg="conexoes" aria-selected="true">Conexões e modelos</button>
+      <button class="tab" role="tab" data-cfg="animacoes" aria-selected="false">Animações e execução</button>
+      <button class="tab" role="tab" data-cfg="custos" aria-selected="false">Custos</button>
+    </div>
+    <div class="cfg-corpo">
+      <div id="paneconn" data-cfg-painel="conexoes"><div id="connCorpo"></div></div>
+      <div class="cfg-custos" data-cfg-painel="custos" id="cfgCustos" hidden></div>
+      <div class="cfg-opcoes" data-cfg-painel="animacoes" hidden>
+        <div class="rel"><h4>Animações</h4>
+          <label class="chk"><input type="checkbox" id="optAnim" checked> Animar fluxo no mapa</label>
+          <label class="chk" title="Aproxima a câmera de cada envelope. Arrastar ou dar zoom devolve o controle a você."><input type="checkbox" id="optCam" checked> Câmera segue a chamada</label>
+          <div class="cfg-velocidade"><span>Velocidade</span>
+            <div class="spd" role="group" aria-label="Velocidade da animação">
+              <button data-speed="0.5" aria-pressed="false" title="Devagar" aria-label="Devagar">0,5×</button>
+              <button data-speed="1" aria-pressed="true" title="Normal" aria-label="Normal">1×</button>
+              <button data-speed="2.5" aria-pressed="false" title="Rápido" aria-label="Rápido">2,5×</button>
+            </div>
+          </div>
+        </div>
+        <div class="rel"><h4>Execução</h4>
+          <label class="chk"><input type="checkbox" id="optGates" checked> Pausar nos portões</label>
+          <label class="fld">Limite de chamadas<input type="number" id="optBudget" min="3" max="200" value="30"></label>
+          <label class="fld">Máx. tarefas por plano<input type="number" id="optTasks" min="1" max="8" value="5"></label>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="modal" id="modal" hidden></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
 
 <script src="/vendor/js-yaml.min.js"></script>
 <script src="/vendor/jszip.min.js"></script>
+<script src="/vendor/markdown-studio.js"></script>
 <script src="/js/util.js"></script>
 <script src="/js/modelo.js"></script>
+<script src="/vendor/logos-llm.js"></script>
+<script src="/js/formas.js"></script>
 <script src="/js/grafo.js"></script>
 <script src="/js/edicao.js"></script>
+<script src="/js/estudio.js"></script>
+<script src="/js/editor.js"></script>
 <script src="/js/paineis.js"></script>
 <script src="/js/layout.js"></script>
 <script src="/js/arquivo.js"></script>
+<script src="/js/construtor.js"></script>
+<script src="/js/elementos.js"></script>
+<script src="/js/biblioteca.js"></script>
 <script src="/js/conexao.js"></script>
 <script src="/js/telemetria.js"></script>
 <script src="/js/entregaveis.js"></script>
@@ -206,6 +231,8 @@
 <script src="/js/prompt.js"></script>
 <script src="/js/markdown.js"></script>
 <script src="/js/ludico.js"></script>
+<script src="/js/configuracoes.js"></script>
+<script src="/js/validacao.js"></script>
 <script src="/js/inicio.js"></script>
 </body>
 </html>

@@ -47,6 +47,7 @@ const slugify = (s) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
+const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const estTok = (s) => Math.ceil(String(s || '').length / 4);
 const objeto = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 // Respostas de LLM e manifestos importados podem trazer qualquer tipo no lugar de uma lista.

@@ -23,6 +23,7 @@ const LAT = {
   member: [700, 1200],
   moderator: [900, 1500],
   integrate: [1100, 1900],
+  validacao: [1400, 2200],
   'factory-structure': [1600, 2400],
   'factory-content': [700, 1300],
 };
@@ -125,7 +126,7 @@ async function simAnswer(node, kind, m) {
     const fontes = m.agent.usa.filter((u) => (byId(u) || {}).tipo === 'rag').map((u) => u + '#exemplo');
     o = {
       status: 'concluido',
-      entrega: `### ${m.agent.nome}\n\n**Tarefa:** ${clip(m.task.objetivo, 180)}\n\nEstrutura da entrega, conforme o arquivo do agente:\n\n${fmt || '- Entrega no formato definido pelo agente.'}\n\n> Conteúdo simulado. Escolha um modelo na aba Conexão para gerar a entrega real.`,
+      entrega: `### ${m.agent.nome}\n\n**Tarefa:** ${clip(m.task.objetivo, 180)}\n\nEstrutura da entrega, conforme o arquivo do agente:\n\n${fmt || '- Entrega no formato definido pelo agente.'}\n\n> Conteúdo simulado. Escolha um modelo em Configurações para gerar a entrega real.`,
       fontes,
       observacoes: '',
     };
@@ -154,8 +155,10 @@ async function simAnswer(node, kind, m) {
       fontes: [],
       checklist: items.map((i) => ({ item: i, ok: true })),
       proximo_passo: 'Conecte um modelo para gerar o conteúdo real.',
+      arquivos: arquivosSimulados(m),
     };
-  } else if (kind === 'factory-structure') o = simStructure(m.prompt, m.evolve);
+  } else if (kind === 'validacao') o = relatorioLocal(m.local, m.testes);
+  else if (kind === 'factory-structure') o = simStructure(m.prompt, m.evolve);
   else if (kind === 'factory-content') {
     const n = m.node;
     const filled = templateBody(n.tipo, (x) => `[preencher: ${x.split('—')[0].trim()}]`).replace(
@@ -258,4 +261,16 @@ function simStructure(prompt, evolve) {
       R('rag.base-conhecimento', 'Base de Conhecimento', 'documentos de referência da área', []),
     ],
   };
+}
+
+// Pedido que fala em arquivo devolve exemplos para baixar, como faria um modelo de verdade.
+function arquivosSimulados(m) {
+  const pedido = String(m.task?.pedido || '');
+  if (!/arquivo|planilha|csv|baixar|download|c[óo]digo|script/i.test(pedido)) return [];
+  const entrega = m.rets.map((r) => r.entrega).join('\n\n---\n\n');
+  const arquivos = [{ nome: 'entrega.md', conteudo: `# Entrega de ${m.orq.nome} (simulação)\n\n${entrega}\n` }];
+  if (/planilha|csv/i.test(pedido)) {
+    arquivos.push({ nome: 'tarefas.csv', conteudo: 'retorno,status\n' + m.rets.map((r) => `${r.para},${r.status}`).join('\n') + '\n' });
+  }
+  return arquivos;
 }

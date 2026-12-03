@@ -46,9 +46,12 @@ async function runFactory(prompt, evolve) {
   if (dropped)
     ev('info', 'fabrica', null, `${dropped} ligação(ões) fora da matriz de chamadas descartada(s)`);
   S.anterior = exportFiles();
+  S.anteriorPasta = ECO.aberto;
   S.sujo = true;
   let todo;
   if (!evolve) {
+    // O que foi gerado não é a pasta aberta: gravar por cima apagaria o ecossistema dela.
+    ECO.aberto = '';
     S.sel = null;
     S.files = {};
     for (const [p, c] of Object.entries(S.kit)) S.files[p] = c;

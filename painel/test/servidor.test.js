@@ -84,7 +84,7 @@ describe('servidor do painel', () => {
     await new Promise((ok) => falso.listen(0, '127.0.0.1', ok));
     fs.writeFileSync(
       envPath,
-      `CUSTOM_BASE_URL=http://127.0.0.1:${falso.address().port}/v1\nCUSTOM_API_KEY=${CHAVE}\nLLM_MAX_TOKENS=100\nLLM_TIMEOUT_MS=2000\nECOSSISTEMA_DIR=../${ECO_REAL}\n`,
+      `CUSTOM_BASE_URL=http://127.0.0.1:${falso.address().port}/v1\nCUSTOM_API_KEY=${CHAVE}\nLLM_MAX_TOKENS=100\nLLM_TIMEOUT_MS=2000\nECOSSISTEMA_DIR=../ecossistema-empresa\n`,
     );
     const porta = await portaLivre();
     base = `http://127.0.0.1:${porta}`;
@@ -96,6 +96,14 @@ describe('servidor do painel', () => {
     processo?.filho.kill();
     falso?.close();
     fs.rmSync(pasta, { recursive: true, force: true });
+  });
+
+  it('sempre começa pelo ecossistema-educacional, mesmo com outra pasta no .env', async () => {
+    const { inicial } = await (await fetch(`${base}/api/ecossistemas`)).json();
+    assert.equal(inicial, 'ecossistema-educacional');
+    const { arquivos } = await (await fetch(`${base}/api/ecossistema`)).json();
+    assert.match(arquivos['ecosystem.yaml'], /raiz: dom\.educacao/);
+    assert.equal((await fetch(`${base}/api/ecossistema/selecao`, { method: 'POST' })).status, 404, 'a escolha não vai mais para o .env');
   });
 
   it('entrega a interface, os vendors e o ecossistema', async () => {
@@ -295,56 +303,18 @@ describe('servidor do painel', () => {
   });
 
   it('lista os diretórios da raiz, menos o painel, e só abre os da lista', async () => {
-    const { diretorios } = await (await fetch(`${base}/api/ecossistemas`)).json();
+    const { diretorios, ativos } = await (await fetch(`${base}/api/ecossistemas`)).json();
     assert.ok(diretorios.includes(ECO_REAL));
+    assert.ok(ativos.includes(ECO_REAL));
+    assert.ok(diretorios.includes('tools'), 'a lista mostra tudo');
+    assert.ok(ativos.every((d) => d.startsWith('ecossistema-')), 'só o prefixo fica ativo');
     assert.ok(!diretorios.includes('painel'));
     assert.ok(!diretorios.some((d) => d.startsWith('.')));
     const abrir = (dir) => fetch(`${base}/api/ecossistema?dir=${encodeURIComponent(dir)}`);
     assert.equal((await abrir(ECO_REAL)).status, 200);
     assert.equal((await abrir('ecossistema-empresa')).status, 200);
-    for (const dir of ['painel', '..', '../painel', 'nao-existe']) assert.equal((await abrir(dir)).status, 404, dir);
+    for (const dir of ['painel', '..', '../painel', 'nao-existe', 'tools']) assert.equal((await abrir(dir)).status, 404, dir);
     assert.equal((await fetch(`${base}/api/ecossistema?dir=a&dir=b`)).status, 404, 'parâmetro repetido');
-  });
-
-  describe('gravação da pasta escolhida no .env', () => {
-    const selecionar = (dir) =>
-      fetch(`${base}/api/ecossistema/selecao`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ dir }),
-      });
-    let envOriginal;
-
-    before(() => {
-      envOriginal = fs.readFileSync(envPath, 'utf8');
-    });
-    after(() => fs.writeFileSync(envPath, envOriginal));
-
-    it('troca só a linha do ECOSSISTEMA_DIR e preserva o resto do arquivo', async () => {
-      const semPasta = envOriginal.replace(/^ECOSSISTEMA_DIR=.*\n/m, '');
-      const antes = `# comentário\n${semPasta}# ECOSSISTEMA_DIR=../comentado\nECOSSISTEMA_DIR=../outro\nPORTA=1\n`;
-      fs.writeFileSync(envPath, antes);
-      fs.chmodSync(envPath, 0o600);
-      assert.deepEqual(await (await selecionar(ECO_REAL)).json(), { gravado: true });
-      assert.equal(fs.readFileSync(envPath, 'utf8'), antes.replace('ECOSSISTEMA_DIR=../outro', `ECOSSISTEMA_DIR=../${ECO_REAL}`));
-      assert.equal(fs.statSync(envPath).mode & 0o777, 0o600, 'mantém as permissões');
-      assert.ok(!fs.existsSync(`${envPath}.tmp`), 'não deixa temporário');
-      const { padrao } = await (await fetch(`${base}/api/ecossistemas`)).json();
-      assert.equal(padrao, ECO_REAL, 'o servidor já lê o novo valor');
-    });
-
-    it('não reescreve o arquivo sem mudança e acrescenta a linha que falta', async () => {
-      assert.deepEqual(await (await selecionar(ECO_REAL)).json(), { gravado: false });
-      fs.writeFileSync(envPath, 'PORTA=1');
-      await selecionar(ECO_REAL);
-      assert.equal(fs.readFileSync(envPath, 'utf8'), `PORTA=1\nECOSSISTEMA_DIR=../${ECO_REAL}\n`);
-    });
-
-    it('recusa pasta fora da lista sem tocar no .env', async () => {
-      const antes = fs.readFileSync(envPath, 'utf8');
-      for (const dir of ['painel', '..', '../../etc', 'x\nCHAVE=1', 7]) assert.equal((await selecionar(dir)).status, 404, String(dir));
-      assert.equal(fs.readFileSync(envPath, 'utf8'), antes);
-    });
   });
 
   it('lê as ligações que os arquivos do pacote declaram por id', async () => {
@@ -442,5 +412,157 @@ describe('servidor do painel', () => {
       p.filho.kill();
       ocupante.close();
     }
+  });
+});
+
+describe('gerência de ecossistemas no disco', () => {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-ecos-'));
+  const env = path.join(raiz, '.env');
+  let filho, url;
+
+  const api = (metodo, rota, corpo) =>
+    fetch(url + rota, {
+      method: metodo,
+      headers: { 'content-type': 'application/json' },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    });
+  const criar = (corpo) => api('POST', '/api/ecossistemas', corpo);
+  const abrir = async (dir) => (await fetch(`${url}/api/ecossistema?dir=${dir}`)).json();
+  const gravar = (corpo) => api('PUT', '/api/ecossistema/arquivos', corpo);
+  const emDisco = (...p) => path.join(raiz, ...p);
+
+  before(async () => {
+    fs.writeFileSync(env, '');
+    fs.mkdirSync(emDisco('tools'));
+    fs.mkdirSync(emDisco('ecossistema-a'));
+    fs.writeFileSync(emDisco('ecossistema-a/ecosystem.yaml'), 'nome: A\nraiz: dom.a\nrecursos: []\n');
+    fs.writeFileSync(emDisco('ecossistema-a/nota.md'), 'antes\n');
+    fs.mkdirSync(emDisco('ecossistema-b/00_Agentes'), { recursive: true });
+    fs.writeFileSync(emDisco('ecossistema-b/00_Agentes/meu.md'), 'não tocar\n');
+    fs.writeFileSync(emDisco('ecossistema-solto.txt'), 'arquivo, não diretório\n');
+    const porta = await portaLivre();
+    url = `http://127.0.0.1:${porta}`;
+    filho = spawn(process.execPath, ['server.js'], {
+      env: { ...process.env, PORTA: String(porta), PAINEL_ENV: env, PAINEL_ECOSSISTEMAS: raiz },
+      stdio: 'ignore',
+    });
+    await esperar(() => fetch(`${url}/api/ecossistemas`).then((r) => r.ok, () => false));
+  });
+
+  after(() => {
+    filho?.kill();
+    fs.rmSync(raiz, { recursive: true, force: true });
+  });
+
+  it('cria a pasta com o prefixo, o manifesto, o domínio e os modelos', async () => {
+    const r = await criar({ nome: 'Área Jurídica', descricao: 'Contratos' });
+    assert.equal(r.status, 201);
+    const { dir } = await r.json();
+    assert.equal(dir, 'ecossistema-area-juridica');
+    const { arquivos, versao } = await abrir(dir);
+    assert.ok(versao);
+    const yaml = await import('js-yaml');
+    const man = yaml.load(arquivos['ecosystem.yaml']);
+    assert.equal(man.nome, 'Área Jurídica');
+    assert.equal(man.descricao, 'Contratos');
+    assert.equal(man.raiz, 'dom.area-juridica');
+    const dominio = arquivos['00-dominio/dom.area-juridica.md'];
+    assert.match(dominio, /^---\nid: dom\.area-juridica\n/);
+    assert.match(dominio, /# \[DOMÍNIO\] Área Jurídica/);
+    assert.ok(arquivos['_templates/agente.md'] && arquivos['_templates/skill/SKILL.md']);
+    assert.ok(arquivos['_protocolo/protocolo.md']);
+    for (const pasta of ['00-dominio', '10-orquestradores', '20-multiagentes', '30-agentes', '40-subagentes', '50-workflows', '60-skills', '70-rag', '70-rag/fontes', '99-prompts']) {
+      assert.ok(fs.statSync(emDisco(dir, pasta)).isDirectory(), `pasta padrão ${pasta}`);
+    }
+  });
+
+  it('não apaga a pasta padrão que ficou vazia, só as pastas de dentro dela', async () => {
+    const dir = 'ecossistema-area-juridica';
+    let { versao } = await abrir(dir);
+    let j = await (await gravar({ dir, versao, arquivos: { '40-subagentes/sa.unico.md': 'x\n', '60-skills/sk.unica/SKILL.md': 'x\n', '60-skills/sk.unica/references/a.md': 'x\n' } })).json();
+    j = await (await gravar({ dir, versao: j.versao, removidos: ['40-subagentes/sa.unico.md', '60-skills/sk.unica/SKILL.md', '60-skills/sk.unica/references/a.md'] })).json();
+    assert.equal(j.removidos, 3);
+    assert.ok(fs.existsSync(emDisco(dir, '40-subagentes')), 'pasta padrão continua');
+    assert.ok(fs.existsSync(emDisco(dir, '60-skills')), 'pasta padrão continua');
+    assert.ok(!fs.existsSync(emDisco(dir, '60-skills/sk.unica')), 'a pasta da skill sai');
+  });
+
+  it('recusa nome repetido, nome vazio e pacote sem manifesto', async () => {
+    assert.equal((await criar({ nome: 'Área Jurídica' })).status, 409);
+    assert.equal((await criar({ nome: 'ecossistema-area-juridica' })).status, 409, 'o prefixo digitado não cria outra pasta');
+    assert.equal((await criar({ nome: ' !! ' })).status, 400);
+    assert.equal((await criar({})).status, 400);
+    assert.equal((await criar({ nome: 'Sem', arquivos: { 'a.md': 'x' } })).status, 400);
+    assert.ok(!fs.existsSync(emDisco('ecossistema-sem')));
+    assert.equal((await criar({ nome: 'Fuga', arquivos: { 'ecosystem.yaml': 'x', '../fora.md': 'x' } })).status, 400);
+    assert.ok(!fs.existsSync(emDisco('ecossistema-fuga')), 'pedido recusado não deixa pasta');
+    assert.ok(!fs.existsSync(emDisco('fora.md')));
+  });
+
+  it('salva um pacote aberto em uma pasta nova', async () => {
+    const r = await criar({ nome: 'Cópia', arquivos: { 'ecosystem.yaml': 'nome: C\nrecursos: []\n', '30-agentes/ag.x.md': 'x\n' } });
+    assert.equal(r.status, 201);
+    assert.equal(fs.readFileSync(emDisco('ecossistema-copia/30-agentes/ag.x.md'), 'utf8'), 'x\n');
+    assert.ok(!fs.existsSync(emDisco('ecossistema-copia/_templates')), 'não mistura os modelos em um pacote pronto');
+  });
+
+  it('prepara uma pasta sem manifesto sem tocar no que já existe', async () => {
+    const r = await fetch(`${url}/api/ecossistema?dir=ecossistema-b`);
+    assert.equal(r.status, 409);
+    assert.equal((await r.json()).semManifesto, true);
+    assert.equal((await criar({ dir: 'ecossistema-b' })).status, 201);
+    assert.equal(fs.readFileSync(emDisco('ecossistema-b/00_Agentes/meu.md'), 'utf8'), 'não tocar\n');
+    assert.ok(fs.existsSync(emDisco('ecossistema-b/ecosystem.yaml')));
+    assert.ok(fs.existsSync(emDisco('ecossistema-b/30-agentes')) && fs.existsSync(emDisco('ecossistema-b/99-prompts')), 'cria as pastas padrão');
+    assert.equal((await criar({ dir: 'ecossistema-b' })).status, 409, 'não repete');
+    assert.equal((await criar({ dir: 'tools' })).status, 404);
+    assert.equal((await criar({ dir: '../fora' })).status, 404);
+  });
+
+  it('grava só o que mudou, apaga o removido e limpa a pasta vazia', async () => {
+    const { versao } = await abrir('ecossistema-a');
+    let r = await gravar({ dir: 'ecossistema-a', versao, arquivos: { 'nota.md': 'antes\n', '85-guias/novo.md': 'novo\n' } });
+    assert.equal(r.status, 200);
+    let j = await r.json();
+    assert.equal(j.gravados, 1, 'conteúdo igual não é regravado');
+    fs.writeFileSync(emDisco('ecossistema-a/85-guias/.DS_Store'), 'x');
+    r = await gravar({ dir: 'ecossistema-a', versao: j.versao, removidos: ['85-guias/novo.md'] });
+    j = await r.json();
+    assert.equal(j.removidos, 1);
+    assert.ok(!fs.existsSync(emDisco('ecossistema-a/85-guias')), 'pasta comum vazia sai');
+    assert.equal(fs.readFileSync(emDisco('ecossistema-a/nota.md'), 'utf8'), 'antes\n');
+    assert.ok(!fs.readdirSync(emDisco('ecossistema-a')).some((n) => n.includes('.tmp-')), 'não deixa temporário');
+  });
+
+  it('avisa quando a pasta mudou fora do painel e só sobrescreve com confirmação', async () => {
+    const { versao } = await abrir('ecossistema-a');
+    fs.writeFileSync(emDisco('ecossistema-a/nota.md'), 'mudou no editor\n');
+    const pedido = { dir: 'ecossistema-a', versao, arquivos: { 'nota.md': 'do painel\n' } };
+    assert.equal((await gravar(pedido)).status, 409);
+    assert.equal(fs.readFileSync(emDisco('ecossistema-a/nota.md'), 'utf8'), 'mudou no editor\n');
+    assert.equal((await gravar({ ...pedido, forcar: true })).status, 200);
+    assert.equal(fs.readFileSync(emDisco('ecossistema-a/nota.md'), 'utf8'), 'do painel\n');
+  });
+
+  it('recusa caminho fora da pasta, dotfile, extensão estranha e pasta sem o prefixo', async () => {
+    const { versao } = await abrir('ecossistema-a');
+    const invalidos = ['../fora.md', '/etc/x.md', 'a/../../fora.md', '.env', 'a/.git/config.md', 'x.sh', 'dist/a.md', 'a\\..\\b.md', ''];
+    for (const rel of invalidos) {
+      assert.equal((await gravar({ dir: 'ecossistema-a', versao, arquivos: { [rel]: 'x' } })).status, 400, rel);
+      assert.equal((await gravar({ dir: 'ecossistema-a', versao, removidos: [rel] })).status, 400, `remover ${rel}`);
+    }
+    assert.equal((await gravar({ dir: 'ecossistema-a', versao, arquivos: { 'a.md': 7 } })).status, 400);
+    assert.equal((await gravar({ dir: 'ecossistema-a', versao, arquivos: { 'ok.md': 'x', '../fora.md': 'x' } })).status, 400);
+    assert.ok(!fs.existsSync(emDisco('ecossistema-a/ok.md')), 'um caminho ruim barra o pedido inteiro');
+    assert.ok(!fs.existsSync(emDisco('fora.md')));
+    for (const dir of ['tools', '..', 'ecossistema-solto.txt', undefined]) {
+      assert.equal((await gravar({ dir, versao, arquivos: { 'a.md': 'x' } })).status, 404, String(dir));
+    }
+  });
+
+  it('entrega os modelos dos artefatos', async () => {
+    const { arquivos } = await (await fetch(`${url}/api/modelos`)).json();
+    for (const t of ['agente', 'dominio', 'multiagentes', 'orquestrador', 'rag', 'subagente', 'workflow']) assert.ok(arquivos[`_templates/${t}.md`], t);
+    assert.ok(arquivos['_templates/skill/SKILL.md']);
   });
 });

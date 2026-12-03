@@ -2,19 +2,18 @@
 
 /* ---------- início ---------- */
 (async () => {
-  Lud.narrarBoasVindas();
   try {
     await carregarProvedores();
   } catch (e) {
     toast(e.message, 'crit');
   }
-  let arquivos;
+  let pacote;
   try {
-    await carregarDiretorios();
+    await Promise.all([carregarDiretorios(), carregarModelos()]);
     renderConn();
-    arquivos = await buscarConectado();
+    pacote = await buscarPacote(ECO.atual);
   } catch (e) {
     return toast(`Não consegui carregar o ecossistema: ${e.message}`, 'crit');
   }
-  abrirConectado(arquivos);
+  abrirConectado(pacote);
 })();

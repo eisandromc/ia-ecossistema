@@ -7,7 +7,11 @@ import dotenv from 'dotenv';
 
 export const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Pasta que guarda o painel e os diretórios de ecossistema.
-export const RAIZ_ECOSSISTEMAS = path.dirname(RAIZ);
+export const RAIZ_ECOSSISTEMAS = process.env.PAINEL_ECOSSISTEMAS
+  ? path.resolve(process.env.PAINEL_ECOSSISTEMAS)
+  : path.dirname(RAIZ);
+// Modelos dos artefatos, copiados para cada ecossistema novo.
+export const MODELOS = path.join(RAIZ, 'modelos');
 export const ENV_PATH = process.env.PAINEL_ENV || path.join(RAIZ, '.env');
 // Registro local do que o painel leu do ecossistema conectado.
 export const ECOSYSTEM_PATH = path.join(path.dirname(ENV_PATH), '.ecosystem');
@@ -131,24 +135,6 @@ export function lerEnv() {
 
 export const envExiste = () => fs.existsSync(ENV_PATH);
 
-// Troca só a linha da variável. O arquivo guarda as chaves: a escrita passa por um
-// temporário, para uma falha no meio nunca deixar o .env pela metade.
-export function gravarEnv(nome, valor) {
-  if (!envExiste()) return false;
-  const atual = fs.readFileSync(ENV_PATH, 'utf8');
-  const texto = /^[\w./-]+$/.test(valor) ? valor : `"${valor}"`;
-  const linha = new RegExp(`^[ \\t]*${nome}=.*$`, 'm');
-  const novo = linha.test(atual)
-    ? atual.replace(linha, () => `${nome}=${texto}`)
-    : `${atual}${atual.endsWith('\n') || !atual ? '' : '\n'}${nome}=${texto}\n`;
-  if (novo === atual) return false;
-  const temporario = `${ENV_PATH}.tmp`;
-  fs.writeFileSync(temporario, novo);
-  fs.chmodSync(temporario, fs.statSync(ENV_PATH).mode);
-  fs.renameSync(temporario, ENV_PATH);
-  return true;
-}
-
 const lista = (s) =>
   String(s || '')
     .split(',')
@@ -201,9 +187,4 @@ export function porta() {
 
 export function abrirNavegador() {
   return (lerEnv().PAINEL_ABRIR_NAVEGADOR || 'true').trim().toLowerCase() !== 'false';
-}
-
-export function dirEcossistema() {
-  const d = (lerEnv().ECOSSISTEMA_DIR || '../ecossistema-educacional').trim();
-  return path.resolve(RAIZ, d);
 }

@@ -18,9 +18,21 @@ function addEdge(a, b) {
   S.sujo = true;
   // Ligações só aparecem em recursos expandidos; sem isto a nova ficaria invisível.
   S.expanded.add(a);
+  acolherSoltos();
   renderSide();
-  refreshTree(a);
+  refreshTree(a, true);
   toast(`Ligação criada: ${a} → ${b}`, 'ok');
+}
+// Quem ganhou caminho desde a raiz deixa de aparecer como solto, para não sair duas vezes na árvore.
+function acolherSoltos() {
+  for (const id of [...S.extra]) {
+    const caminho = pathTo(id);
+    if (!caminho) continue;
+    S.extra.delete(id);
+    caminho.forEach((x) => S.expanded.add(x));
+  }
+  // Quem ficou sem nenhum chamador continua no mapa, para poder ser ligado de novo.
+  for (const n of S.nodes) if (n.id !== rootId() && !usersOf(n.id).length && !pathTo(n.id)) S.extra.add(n.id);
 }
 function removeEdge(a, b) {
   const A = byId(a);
@@ -28,6 +40,7 @@ function removeEdge(a, b) {
   A.usa = A.usa.filter((x) => x !== b);
   syncUsa(A);
   S.sujo = true;
+  acolherSoltos();
   renderGraph();
   renderSide();
 }
@@ -42,6 +55,8 @@ function removerArquivos(n) {
 function deleteNode(id) {
   const n = byId(id);
   if (!n || travado()) return;
+  if (id === S.meta.raiz && S.nodes.length > 1)
+    return toast('Este domínio é a raiz. Escolha outra raiz em Arquivo → Gerenciar elementos → Propriedades antes de excluir.', 'warn');
   S.nodes = S.nodes.filter((x) => x !== n);
   removerArquivos(n);
   S.sujo = true;
@@ -53,14 +68,19 @@ function deleteNode(id) {
       m.usa = m.usa.filter((x) => x !== id);
       syncUsa(m);
     }
+  acolherSoltos();
   delete S.pos[id];
+  if (S.fixos[id]) {
+    delete S.fixos[id];
+    gravarPosicoes();
+  }
   S.sel = null;
   renderAll();
   toast(`${id} excluído.`, 'ok');
 }
 function templateBody(tipo, fill) {
   let b = bodyOf(
-    S.kit[TYPES[tipo].tpl] || S.files[TYPES[tipo].tpl] || `# [${TYPES[tipo].label.toUpperCase()}] {{Nome}}\n`,
+    S.files[TYPES[tipo].tpl] || S.kit[TYPES[tipo].tpl] || `# [${TYPES[tipo].label.toUpperCase()}] {{Nome}}\n`,
   );
   if (fill) b = b.replace(/\{\{([^}]*)\}\}/g, (m, x) => fill(x));
   return b;
@@ -69,10 +89,10 @@ function createNode(tipo, nome, id, parent) {
   const n = { id, tipo, nome, arquivo: '', usa: [] };
   n.arquivo = pathFor(n);
   S.nodes.push(n);
-  let body = templateBody(tipo).replace(/^# \[([^\]]+)\] .*$/m, `# [$1] ${nome}`);
+  let body = templateBody(tipo).replace(/^# (\[[^\]]+\] )?.*$/m, (_, rotulo = '') => `# ${rotulo}${nome}`);
   let extra = {};
   if (tipo === 'rag') {
-    const f = `70-rag/fontes/${slugify(nome) || 'fonte'}.md`;
+    const f = `70-rag/fontes/${id.slice(4)}.md`;
     extra.fontes = [f];
     S.files[f] =
       `# ${nome} (EXEMPLO — substitua pelo documento real)\n\n**Resumo:** \n**Palavras-chave:** \n\n## Seção 1\n`;
@@ -93,6 +113,82 @@ function createNode(tipo, nome, id, parent) {
   layout();
   return n;
 }
+const ID_RE = /^[a-z]+\.[a-z0-9]+(-[a-z0-9]+)*$/;
+function idLivre(base) {
+  let id = base;
+  for (let i = 2; byId(id); i++) id = `${base}-${i}`;
+  return id;
+}
+const reDoId = (id) => new RegExp(`(?<![\\w.-])${escRe(id)}(?![\\w-])`, 'g');
+const dirDaSkill = (n) => (n.tipo === 'skill' ? n.arquivo.replace(/SKILL\.md$/, '') : null);
+// A troca de id alcança as citações em todos os arquivos, menos o histórico de versões.
+function renomearNode(antigo, novo) {
+  const n = byId(antigo);
+  const re = reDoId(antigo);
+  const principal = n.arquivo;
+  const dir = dirDaSkill(n);
+  // O arquivo vai para a pasta padrão do tipo, com o nome do id novo.
+  const novoArquivo = pathFor({ tipo: n.tipo, id: novo });
+  const novoDir = dirDaSkill({ tipo: n.tipo, arquivo: novoArquivo });
+  const destino = (p) => (p === principal ? novoArquivo : dir && p.startsWith(dir) ? novoDir + p.slice(dir.length) : p);
+  let citados = 0;
+  S.files = Object.fromEntries(
+    Object.entries(S.files).map(([p, t]) => {
+      if (/(^|\/)CHANGELOG/.test(p) || !/\.(md|ya?ml|json|txt)$/i.test(p) || !re.test(t)) return [destino(p), t];
+      re.lastIndex = 0;
+      citados++;
+      return [destino(p), t.replace(re, novo)];
+    }),
+  );
+  n.id = novo;
+  n.arquivo = destino(principal);
+  if (n.tipo === 'skill' && parseFM(S.files[n.arquivo])?._name === skillName(antigo))
+    S.files[n.arquivo] = comCampoFM(S.files[n.arquivo], 'name', skillName(novo));
+  for (const m of S.nodes) m.usa = m.usa.map((u) => (u === antigo ? novo : u));
+  if (S.meta.raiz === antigo) S.meta.raiz = novo;
+  if (S.sel === antigo) S.sel = novo;
+  for (const conjunto of [S.expanded, S.extra]) if (conjunto.delete(antigo)) conjunto.add(novo);
+  for (const mapa of [S.pos, S.fixos]) {
+    if (mapa[antigo]) mapa[novo] = mapa[antigo];
+    delete mapa[antigo];
+  }
+  if (ESCOLHA.no[antigo]) {
+    ESCOLHA.no[novo] = ESCOLHA.no[antigo];
+    delete ESCOLHA.no[antigo];
+    salvarEscolha();
+  }
+  S.sujo = true;
+  return citados;
+}
+// A cópia entra com os mesmos chamadores, para já nascer alcançável a partir da raiz.
+function duplicarNode(id) {
+  const n = byId(id);
+  if (!n || travado()) return null;
+  const novoId = idLivre(`${n.id}-copia`);
+  const nome = `${n.nome} (cópia)`;
+  // A cópia nasce na pasta padrão do tipo, mesmo que o original esteja em outra.
+  const copia = { ...n, id: novoId, nome, usa: [...n.usa], arquivo: pathFor({ tipo: n.tipo, id: novoId }) };
+  const dir = dirDaSkill(n);
+  const novoDir = dirDaSkill(copia);
+  const re = reDoId(n.id);
+  for (const [p, t] of Object.entries(S.files))
+    if (p !== n.arquivo && dir && p.startsWith(dir)) S.files[novoDir + p.slice(dir.length)] = t;
+  let texto = S.files[n.arquivo].replace(re, novoId);
+  if (parseFM(texto)?.nome && !parseFM(texto)._name) texto = comCampoFM(texto, 'nome', yq(nome));
+  S.files[copia.arquivo] = texto.replace(new RegExp(`^(#\\s+.*)${escRe(n.nome)}\\s*$`, 'm'), (_, a) => a + nome);
+  S.nodes.push(copia);
+  for (const u of usersOf(id)) {
+    u.usa.push(novoId);
+    syncUsa(u);
+  }
+  S.extra.add(novoId);
+  S.sujo = true;
+  acolherSoltos();
+  const origem = S.fixos[id] || S.pos[id];
+  if (origem) fixarPosicao(novoId, { x: origem.x + 34, y: origem.y + 34 });
+  layout();
+  return copia;
+}
 
 /* ---------- validação ---------- */
 function validate() {
@@ -103,7 +199,7 @@ function validate() {
   for (const n of S.nodes) {
     if (seen.has(n.id)) E(n.id, 'id duplicado');
     seen.add(n.id);
-    if (!/^[a-z]+\.[a-z0-9]+(-[a-z0-9]+)*$/.test(n.id)) E(n.id, 'id fora do padrão prefixo.nome-em-kebab');
+    if (!ID_RE.test(n.id)) E(n.id, 'id fora do padrão prefixo.nome-em-kebab');
     if (!PREFIX[n.id.split('.')[0]]) E(n.id, 'prefixo desconhecido');
   }
   const root = byId(S.meta.raiz);

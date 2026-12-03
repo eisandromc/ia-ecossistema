@@ -1,17 +1,45 @@
-// Lê do disco o pacote do ecossistema, no formato { "caminho/relativo.md": "conteúdo" }.
+// Lê e grava no disco o pacote do ecossistema, no formato { "caminho/relativo.md": "conteúdo" }.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 import yaml from 'js-yaml';
-import { ECOSYSTEM_PATH, RAIZ, RAIZ_ECOSSISTEMAS } from './config.js';
+import { ECOSYSTEM_PATH, MODELOS, RAIZ, RAIZ_ECOSSISTEMAS } from './config.js';
 
 const TEXTO = /\.(md|ya?ml|py|txt|json|csv)$/i;
 const IGNORAR = new Set(['dist', 'node_modules', '.git', '__pycache__']);
 
-export function lerPacote(raiz) {
-  if (!fs.existsSync(path.join(raiz, 'ecosystem.yaml'))) {
-    throw new Error(`Não encontrei ecosystem.yaml em ${raiz}. Confira a pasta escolhida ou ECOSSISTEMA_DIR no .env.`);
+const MANIFESTO = 'ecosystem.yaml';
+// Só diretórios com este prefixo podem ser abertos, selecionados e gravados.
+const PREFIXO = 'ecossistema-';
+// O painel sempre abre aqui. Trocar de pasta vale só para a sessão.
+const PASTA_INICIAL = 'ecossistema-educacional';
+// Uma pasta por tipo de elemento, mais as fontes de RAG e a biblioteca de prompts.
+// Existem em todo ecossistema criado ou preparado aqui e não somem quando ficam vazias.
+export const PASTAS_PADRAO = [
+  '00-dominio',
+  '10-orquestradores',
+  '20-multiagentes',
+  '30-agentes',
+  '40-subagentes',
+  '50-workflows',
+  '60-skills',
+  '70-rag',
+  '70-rag/fontes',
+  '99-prompts',
+];
+const criarPastasPadrao = (raiz) => PASTAS_PADRAO.forEach((p) => fs.mkdirSync(path.join(raiz, p), { recursive: true }));
+// Criados pelo sistema operacional: não fazem uma pasta deixar de estar vazia.
+const LIXO_DO_SISTEMA = new Set(['.DS_Store', 'Thumbs.db']);
+
+class ErroPacote extends Error {
+  constructor(mensagem, status) {
+    super(mensagem);
+    this.status = status;
   }
+}
+
+function lerArquivos(raiz) {
   const arquivos = {};
   const visitar = (dir) => {
     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -24,8 +52,27 @@ export function lerPacote(raiz) {
     }
   };
   visitar(raiz);
-  return adaptarCatalogo(arquivos);
+  return arquivos;
 }
+
+// Retrato do que está na pasta, para notar se ela mudou fora do painel depois de aberta.
+function versaoDe(arquivos) {
+  const hash = createHash('sha256');
+  for (const p of Object.keys(arquivos).sort()) hash.update(`${p}\0${arquivos[p]}\0`);
+  return hash.digest('hex');
+}
+
+export const temManifesto = (raiz) => fs.existsSync(path.join(raiz, MANIFESTO));
+
+export function lerPacote(raiz) {
+  if (!temManifesto(raiz)) {
+    throw new Error(`Não encontrei ecosystem.yaml em ${raiz}.`);
+  }
+  const brutos = lerArquivos(raiz);
+  return { arquivos: adaptarCatalogo(brutos), versao: versaoDe(brutos) };
+}
+
+export const lerModelos = () => lerArquivos(MODELOS);
 
 // Todos os diretórios na raiz do repositório, menos o do painel.
 export function listarEcossistemas() {
@@ -34,6 +81,137 @@ export function listarEcossistemas() {
     .filter((d) => d.isDirectory() && !d.name.startsWith('.') && !IGNORAR.has(d.name) && d.name !== path.basename(RAIZ))
     .map((d) => d.name)
     .sort();
+}
+
+export const listarAtivos = () => listarEcossistemas().filter((d) => d.startsWith(PREFIXO));
+
+export function pastaInicial() {
+  const ativos = listarAtivos();
+  return ativos.includes(PASTA_INICIAL) ? PASTA_INICIAL : ativos[0] || '';
+}
+
+// O caminho nunca vem do pedido: só nomes da lista viram pasta.
+export const pastaAtiva = (dir) => (listarAtivos().includes(dir) ? path.join(RAIZ_ECOSSISTEMAS, dir) : null);
+
+function validarCaminho(raiz, rel) {
+  const partes = typeof rel === 'string' ? rel.split('/') : [];
+  const permitido =
+    partes.length &&
+    !path.isAbsolute(rel) &&
+    TEXTO.test(rel) &&
+    partes.every((p) => p && !p.startsWith('.') && !/[\\:\0]/.test(p) && !IGNORAR.has(p));
+  if (!permitido) throw new ErroPacote(`Caminho não permitido: ${String(rel).slice(0, 120)}`, 400);
+  return path.join(raiz, ...partes);
+}
+
+function validarArquivos(raiz, arquivos) {
+  if (!arquivos || typeof arquivos !== 'object' || Array.isArray(arquivos)) throw new ErroPacote('Pedido inválido: faltam os arquivos.', 400);
+  return Object.entries(arquivos).map(([rel, conteudo]) => {
+    if (typeof conteudo !== 'string') throw new ErroPacote(`Conteúdo inválido em ${rel}.`, 400);
+    return [rel, validarCaminho(raiz, rel), conteudo];
+  });
+}
+
+// O temporário evita deixar um arquivo pela metade se a escrita falhar.
+function escrever(cheio, conteudo) {
+  fs.mkdirSync(path.dirname(cheio), { recursive: true });
+  const temporario = `${cheio}.tmp-painel`;
+  fs.writeFileSync(temporario, conteudo);
+  fs.renameSync(temporario, cheio);
+}
+
+function apagar(raiz, cheio) {
+  fs.rmSync(cheio, { force: true });
+  let dir = path.dirname(cheio);
+  const padrao = new Set(PASTAS_PADRAO.map((p) => path.join(raiz, p)));
+  while (dir !== raiz && !padrao.has(dir) && fs.readdirSync(dir).every((nome) => LIXO_DO_SISTEMA.has(nome))) {
+    fs.rmSync(dir, { recursive: true });
+    dir = path.dirname(dir);
+  }
+}
+
+// Tudo é conferido antes da primeira escrita: pedido recusado não altera a pasta.
+export function gravarPacote(raiz, { arquivos = {}, removidos = [], versao, forcar = false }) {
+  const escrita = validarArquivos(raiz, arquivos);
+  if (!Array.isArray(removidos)) throw new ErroPacote('Pedido inválido: removidos precisa ser uma lista.', 400);
+  const remocao = removidos.map((rel) => validarCaminho(raiz, rel));
+  const atual = lerArquivos(raiz);
+  if (!forcar && versao !== versaoDe(atual)) {
+    throw new ErroPacote('A pasta mudou fora do painel depois de aberta.', 409);
+  }
+  const mudados = escrita.filter(([rel, , conteudo]) => atual[rel] !== conteudo);
+  for (const [, cheio, conteudo] of mudados) escrever(cheio, conteudo);
+  for (const cheio of remocao) apagar(raiz, cheio);
+  return { gravados: mudados.length, removidos: remocao.length, versao: versaoDe(lerArquivos(raiz)) };
+}
+
+const slug = (texto) =>
+  String(texto ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+
+function pastaDoNome(nome) {
+  const s = slug(nome).replace(/^ecossistema-?/, '');
+  if (!s) throw new ErroPacote('Informe um nome com letras ou números.', 400);
+  return PREFIXO + s;
+}
+
+function pacoteInicial(pasta, nome, descricao) {
+  const modelos = lerModelos();
+  const id = `dom.${pasta.slice(PREFIXO.length)}`;
+  const arquivo = `00-dominio/${id}.md`;
+  const cabecalho = yaml.dump({ id, tipo: 'dominio', nome, versao: '0.1.0', pai: null, usa: [], plataformas: ['claude', 'chatgpt', 'copilot'] });
+  const corpo = modelos['_templates/dominio.md']
+    .replace(/^---[\s\S]*?\n---\n/, '')
+    .replaceAll('{{Nome do domínio}}', nome)
+    .replaceAll('{{nome}}', nome);
+  const manifesto = {
+    nome,
+    versao: '0.1.0',
+    idioma: 'pt-BR',
+    autonomia: 'perguntar-antes',
+    ...(descricao ? { descricao } : {}),
+    raiz: id,
+    protocolo: '_protocolo/protocolo.md',
+    recursos: [{ id, arquivo, usa: [] }],
+  };
+  return {
+    ...modelos,
+    [MANIFESTO]: `# Manifesto do ecossistema — gerado pelo Painel da Fábrica de IA\n${yaml.dump(manifesto, { lineWidth: 140 })}`,
+    [arquivo]: `---\n${cabecalho}---\n${corpo}`,
+    'README.md': `# ${nome}\n\n${descricao || 'Ecossistema criado no Painel da Fábrica de IA.'}\n`,
+  };
+}
+
+// Cria a pasta nova ou prepara uma pasta com o prefixo que ainda não tem manifesto.
+// Arquivo que já existe nunca é trocado aqui.
+export function criarEcossistema({ nome, descricao, dir, arquivos }) {
+  if (dir !== undefined) {
+    const raiz = pastaAtiva(dir);
+    if (!raiz) throw new ErroPacote('Diretório de ecossistema não encontrado.', 404);
+    if (temManifesto(raiz)) throw new ErroPacote('Esta pasta já tem um ecosystem.yaml.', 409);
+    for (const [rel, conteudo] of Object.entries(pacoteInicial(dir, dir.slice(PREFIXO.length), ''))) {
+      const cheio = validarCaminho(raiz, rel);
+      if (!fs.existsSync(cheio)) escrever(cheio, conteudo);
+    }
+    criarPastasPadrao(raiz);
+    return dir;
+  }
+  const pasta = pastaDoNome(nome);
+  const raiz = path.join(RAIZ_ECOSSISTEMAS, pasta);
+  if (fs.existsSync(raiz)) throw new ErroPacote(`A pasta ${pasta} já existe.`, 409);
+  const conteudo = arquivos ?? pacoteInicial(pasta, String(nome).trim(), String(descricao ?? '').trim());
+  if (typeof conteudo[MANIFESTO] !== 'string') throw new ErroPacote('O pacote precisa de um ecosystem.yaml.', 400);
+  const escrita = validarArquivos(raiz, conteudo);
+  fs.mkdirSync(raiz);
+  for (const [, cheio, texto] of escrita) escrever(cheio, texto);
+  criarPastasPadrao(raiz);
+  return pasta;
 }
 
 const CATALOGOS = [

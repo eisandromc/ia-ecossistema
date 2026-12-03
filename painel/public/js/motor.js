@@ -20,6 +20,7 @@ function newRun(kind, label, opts = {}) {
     acionados: new Set(),
   };
   S.nstate = {};
+  S.processando = {};
   clearBubbles();
   gN.querySelectorAll('.node').forEach((el) => delete el.dataset.state);
   $$('#resList .res-item').forEach((el) => delete el.dataset.state);
@@ -47,8 +48,9 @@ async function ask(node, kind, system, user, meta = {}) {
   const r = S.run;
   if (r.abort.signal.aborted) throw abortErr();
   if (r.calls.length >= r.budget)
-    throw new Error(`Limite de ${r.budget} chamadas atingido. Aumente o limite em "Opções de execução".`);
-  const alvo = r.demo ? SIM : resolver(kind.startsWith('factory') ? 'fabrica' : node);
+    throw new Error(`Limite de ${r.budget} chamadas atingido. Aumente o limite em Configurações → Animações e execução.`);
+  // A validação escolhe o modelo do especialista; o resto segue o modelo de cada nível.
+  const alvo = meta.alvo || (r.demo ? SIM : resolver(kind.startsWith('factory') ? 'fabrica' : node));
   await passo(`${nomeDe(node)} vai pensar usando ${rotuloAlvo(alvo)}`);
   const c = {
     node,
@@ -68,7 +70,8 @@ async function ask(node, kind, system, user, meta = {}) {
   };
   r.calls.push(c);
   telSoon();
-  bubble(node, `${alvo.provider === 'sim' ? '🎭' : '🧠'} pensando…`, 'pensa', 0);
+  bubble(node, 'pensando…', 'pensa', 0);
+  iniciarProcessamento(node, alvo.provider);
   try {
     const res =
       alvo.provider === 'sim'
@@ -88,9 +91,10 @@ async function ask(node, kind, system, user, meta = {}) {
     c.end = now();
     c.ok = false;
     c.err = e.message;
-    bubble(node, e.name === 'AbortError' ? '⏹️ interrompido' : '⚠️ falhou', 'erro', 4000);
+    bubble(node, e.name === 'AbortError' ? 'interrompido' : 'falhou', 'erro', 4000);
     throw e;
   } finally {
+    pararProcessamento(node);
     telSoon();
   }
 }
@@ -663,7 +667,7 @@ async function runOrchestrator(id, task) {
     id,
     'integrate',
     sysFor(id),
-    `Integre os RETORNOS abaixo em uma entrega final para o usuário e aplique o seu checklist.\nPedido: ${task.pedido}\n\nRETORNOS:\n${rets.map((r) => `[${r.para}] status: ${r.status}\n${clip(r.entrega, LIMITE_RETORNO)}`).join('\n\n---\n\n') || '(nenhum)'}\n\nResponda: {"titulo":"...","resumo":"1 linha","entrega":"entrega completa em markdown","fontes":["..."],"checklist":[{"item":"...","ok":true}],"proximo_passo":"1 linha"}`,
+    `Integre os RETORNOS abaixo em uma entrega final para o usuário e aplique o seu checklist.\nPedido: ${task.pedido}\n\nRETORNOS:\n${rets.map((r) => `[${r.para}] status: ${r.status}\n${clip(r.entrega, LIMITE_RETORNO)}`).join('\n\n---\n\n') || '(nenhum)'}\n\nSe o pedido pedir arquivos (planilha, código, documento, dados), coloque cada um em "arquivos", com o nome e o conteúdo completo; senão, use [].\nResponda: {"titulo":"...","resumo":"1 linha","entrega":"entrega completa em markdown","arquivos":[{"nome":"arquivo.ext","conteudo":"conteúdo completo"}],"fontes":["..."],"checklist":[{"item":"...","ok":true}],"proximo_passo":"1 linha"}`,
     { rets, task, orq: n, chk },
     (t) => ({ titulo: 'Entrega', entrega: t }),
   );
@@ -677,6 +681,7 @@ async function runOrchestrator(id, task) {
     fontes: [...new Set([...listaDe(fin.fontes), ...rets.flatMap((r) => r.fontes || [])])],
     checklist: Array.isArray(fin.checklist) ? fin.checklist.filter(objeto) : [],
     proximo: fin.proximo_passo || '',
+    arquivos: Array.isArray(fin.arquivos) ? fin.arquivos.filter(objeto) : [],
   };
 }
 async function runDomain(prompt) {
@@ -694,7 +699,7 @@ async function runDomain(prompt) {
     d.id,
     'route',
     sysFor(d.id),
-    `Pedido do usuário:\n"""${prompt}"""\n\nOrquestradores disponíveis:\n${orqs.map((o) => `- ${o.id} — ${o.nome}: ${clip(sectionOf(S.files[o.arquivo], /Miss[aã]o/i).replace(/\n/g, ' '), 200)}`).join('\n')}\n\nClassifique pelo seu Mapa de roteamento. Se o pedido estiver fora do escopo ou ambíguo, responda diretamente ao usuário. Responda: {"acao":"rotear" ou "responder","orquestrador":"id ou null","objetivo":"objetivo reformulado","entradas":{"campo":"valor extraído do pedido"},"resposta":"texto ao usuário quando acao=responder","justificativa":"1 frase"}`,
+    `Pedido do usuário:\n"""${prompt}"""\n\nOrquestradores disponíveis:\n${orqs.map((o) => `- ${o.id} — ${o.nome}: ${clip(sectionOf(S.files[o.arquivo], /Miss[aã]o/i).replace(/\n/g, ' '), 200)}`).join('\n')}\n\nClassifique pelo seu Mapa de roteamento. Se o pedido estiver fora do escopo ou ambíguo, responda diretamente ao usuário. Responda: {"acao":"rotear" ou "responder","orquestrador":"id ou null","objetivo":"objetivo reformulado","entradas":{"campo":"valor extraído do pedido"},"resposta":"texto ao usuário quando acao=responder","arquivos":[{"nome":"arquivo.ext","conteudo":"conteúdo completo"}],"justificativa":"1 frase"}\nQuando acao=responder: Se o pedido pedir arquivos (planilha, código, documento, dados), coloque cada um em "arquivos", com o nome e o conteúdo completo; senão, use [].`,
     { orqs, prompt, dom: d },
     (t) => ({ acao: 'responder', resposta: t }),
   );
@@ -703,7 +708,8 @@ async function runDomain(prompt) {
     ev('retorno', d.id, null, 'resposta direta do domínio');
     await fly(d.id, null, 'retorno', 'resposta');
     const entrega = String(r.resposta || 'O domínio não encontrou um orquestrador para este pedido.');
-    return { titulo: 'Resposta do domínio', entrega, pergunta: /\?\s*$/.test(entrega) };
+    const arquivos = Array.isArray(r.arquivos) ? r.arquivos.filter(objeto) : [];
+    return { titulo: 'Resposta do domínio', entrega, arquivos, pergunta: !arquivos.length && /\?\s*$/.test(entrega) };
   }
   ev('info', d.id, null, `Roteado para ${r.orquestrador}${r.justificativa ? ' · ' + r.justificativa : ''}`);
   const via = viaDe.get(r.orquestrador);
